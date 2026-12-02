@@ -6,6 +6,7 @@
 #import <objc/message.h>
 #import "../Downloads/DownloadLog.h"
 #import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
 extern "C" NSArray<NSString *> *YTKACEFullscreenBarNames(void);
 #import <math.h>
 
@@ -945,12 +946,17 @@ void YTKACEHideProductSubtree(UIView *root) {
     YTKACESweepProductViews(root, YES);
 }
 
+static void YTKACESweepFullscreenButtons(UIView *root);
+
 static void YTKACEVideoOverlayLayout(UIView *receiver, SEL selector) {
     if (OriginalVideoOverlayLayout != NULL) {
         ((void (*)(id, SEL))OriginalVideoOverlayLayout)(receiver, selector);
     }
     YTKACEApplyOverlaySelectors(receiver);
     YTKACEApplyProductVisibility(receiver);
+    // The fullscreen bottom-left bar can be rebuilt without its own layout
+    // hook running; this pass reaches it from the player overlay.
+    YTKACESweepFullscreenButtons(receiver.window ?: receiver);
     if (YTKACEOverlayPreference(@"YTKACE.Preference.Overlay.DimmingRemoved")) {
         for (UIView *subview in receiver.subviews) {
             if (YTKACEIsDarkOverlayView(subview)) {
@@ -1571,12 +1577,27 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
     if (changed) YTKACEFullscreenRelayout(root);
 }
 
-static NSString *YTKACEFullscreenNativeName(UIView *view) {
+static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
     NSString *identifier = view.accessibilityIdentifier;
     if ([identifier isEqualToString:@"id.video.like.button"]) return @"Like";
     if ([identifier isEqualToString:@"id.video.dislike.button"]) return @"Dislike";
     if ([identifier isEqualToString:@"id.video.add_to.button"]) return @"Save";
+    if ([identifier isEqualToString:@"id.video.save.button"]) return @"Save";
     if ([identifier isEqualToString:@"id.video.share.button"]) return @"Share";
+    if ([identifier isEqualToString:@"id.video.comments.button"]) return @"Comments";
+    if ([identifier isEqualToString:@"id.video.ask.button"]) return @"Ask";
+    if ([identifier isEqualToString:@"id.video.more.button"]) return @"Overflow";
+    if (!allowLabel || identifier.length != 0) return nil;
+    // Some builds draw the bar's buttons without an identifier. Inside the bar
+    // the label names the button, so Save and Ask still answer the setting.
+    NSString *label = view.accessibilityLabel.lowercaseString;
+    if (label.length == 0 || label.length > 24) return nil;
+    if ([label containsString:@"save"] || [label containsString:@"guardar"]) return @"Save";
+    if ([label containsString:@"ask"] || [label containsString:@"preguntar"]) return @"Ask";
+    if ([label containsString:@"share"] || [label containsString:@"compartir"]) return @"Share";
+    if ([label containsString:@"comment"] || [label containsString:@"comentario"]) return @"Comments";
+    if ([label containsString:@"dislike"] || [label containsString:@"no me gusta"]) return @"Dislike";
+    if ([label containsString:@"like"] || [label containsString:@"me gusta"]) return @"Like";
     return nil;
 }
 
@@ -1601,7 +1622,7 @@ static void YTKACECollectFullscreenNative(UIView *view,
                                           NSMutableDictionary<NSString *, UIView *> *known,
                                           NSMutableArray<UIView *> *elements, int depth) {
     if (depth > 14) return;
-    NSString *name = YTKACEFullscreenNativeName(view);
+    NSString *name = YTKACEFullscreenNativeName(view, YES);
     if (name != nil && known[name] == nil) known[name] = view;
     // Comments, Ask and ⋯ share one id; their order names them later.
     if ([view.accessibilityIdentifier isEqualToString:@"id.elements.button"]) {
@@ -1644,6 +1665,49 @@ static void YTKACEApplyFullscreenNativeVisibility(UIView *bar) {
             [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
         YTKACESetFullscreenNativeHidden(elements[index], hide);
     }
+}
+
+static BOOL YTKACEHasHiddenFullscreenButton(void) {
+    for (NSString *name in @[@"Like", @"Dislike", @"Comments", @"Save", @"Share",
+                             @"Ask", @"Overflow"]) {
+        if (YTKACEFeatureEnabled(
+                [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name])) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSUInteger YTKACECountFullscreenButtons(UIView *view, int depth) {
+    if (view == nil || depth > 14) return 0;
+    NSUInteger count = YTKACEFullscreenNativeName(view, NO) != nil ? 1 : 0;
+    for (UIView *subview in view.subviews) {
+        count += YTKACECountFullscreenButtons(subview, depth + 1);
+    }
+    return count;
+}
+
+// The bottom-left row of the fullscreen player (Like, Save, Ask, …) is not
+// always a YTFullscreenActionsView: newer builds draw it in another container,
+// so no hook reached it and the buttons stayed on screen with the setting on.
+// Find the fullscreen bar by its buttons and apply the switches there.
+static void YTKACEApplyFullscreenTree(UIView *view, int depth) {
+    if (view == nil || depth > 18 || view.hidden) return;
+    if ([NSStringFromClass(view.class) containsString:@"Fullscreen"] &&
+        YTKACECountFullscreenButtons(view, 0) >= 2) {
+        YTKACEApplyFullscreenNativeVisibility(view);
+        return;
+    }
+    for (UIView *subview in view.subviews) YTKACEApplyFullscreenTree(subview, depth + 1);
+}
+
+static void YTKACESweepFullscreenButtons(UIView *root) {
+    if (root == nil || !YTKACEHasHiddenFullscreenButton()) return;
+    static CFTimeInterval lastSweep = 0.0;
+    const CFTimeInterval now = CACurrentMediaTime();
+    if (now - lastSweep < 0.3) return;
+    lastSweep = now;
+    YTKACEApplyFullscreenTree(root, 0);
 }
 
 static void YTKACEFullscreenActionsLayout(UIView *receiver, SEL selector) {

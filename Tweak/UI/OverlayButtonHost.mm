@@ -1494,6 +1494,9 @@ static UIVisualEffectView *YTKACENewRowGlass(void) {
     glass.clipsToBounds = YES;
     glass.layer.cornerCurve = kCACornerCurveContinuous;
     glass.accessibilityElementsHidden = YES;
+    // Marked so the native-glass sweep never fades our own capsule.
+    objc_setAssociatedObject(glass, YTKACEOverlayGlassAssociation, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return glass;
 }
 
@@ -1562,13 +1565,26 @@ static UIView *YTKACEFullscreenButtonNearRow(UIView *overlay, UIStackView *row) 
     return best;
 }
 
+// YouTube draws the fullscreen circle with more than one kind of view: a
+// named glass view on some builds, a plain UIVisualEffectView on others, and a
+// blurred material on newer ones. Matching only the class name left the circle
+// on screen under our capsule, which read as double glass.
+static BOOL YTKACEIsGlassView(UIView *view) {
+    if (objc_getAssociatedObject(view, YTKACEOverlayGlassAssociation) != nil) return NO;
+    if ([view isKindOfClass:UIVisualEffectView.class]) return YES;
+    NSString *name = NSStringFromClass(view.class);
+    for (NSString *token in @[@"Glass", @"Frosted", @"Blur", @"Material", @"Vibrant"]) {
+        if ([name containsString:token]) return YES;
+    }
+    return NO;
+}
+
 // The glass YouTube draws around a native button (the fullscreen circle).
 // The row's capsule has to reach it, or the two surfaces read as separate.
 static void YTKACEUnionGlassAround(UIView *view, UIView *overlay, CGRect around,
                                    CGRect *surface, int depth) {
     if (depth > 10 || view.hidden) return;
-    NSString *name = NSStringFromClass(view.class);
-    if ([name containsString:@"Glass"] && CGRectGetWidth(view.bounds) > 1.0) {
+    if (YTKACEIsGlassView(view) && CGRectGetWidth(view.bounds) > 1.0) {
         const CGRect frame = [view convertRect:view.bounds toView:overlay];
         if (CGRectIntersectsRect(frame, CGRectInset(around, -16.0, -16.0))) {
             *surface = CGRectUnion(*surface, frame);
@@ -1588,11 +1604,10 @@ static const void *YTKACENativeGlassAlphaKey = &YTKACENativeGlassAlphaKey;
 static void YTKACEHideNativeGlass(UIView *view, UIView *overlay, CGRect around,
                                   int depth) {
     if (depth > 10 || view.hidden) return;
-    const NSString *name = NSStringFromClass(view.class);
     const CGRect frame = [view convertRect:view.bounds toView:overlay];
-    if ([name containsString:@"Glass"] && !CGRectIsEmpty(frame) &&
-        CGRectGetWidth(frame) < 140.0 && CGRectGetHeight(frame) < 140.0 &&
-        CGRectIntersectsRect(frame, CGRectInset(around, -8.0, -8.0))) {
+    if (YTKACEIsGlassView(view) && !CGRectIsEmpty(frame) &&
+        CGRectGetWidth(frame) < 180.0 && CGRectGetHeight(frame) < 180.0 &&
+        CGRectIntersectsRect(frame, CGRectInset(around, -44.0, -44.0))) {
         if (objc_getAssociatedObject(view, YTKACENativeGlassHiddenKey) == nil) {
             objc_setAssociatedObject(view, YTKACENativeGlassAlphaKey, @(view.alpha),
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1679,11 +1694,29 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
             objc_getAssociatedObject(overlay, YTKACEOverlayZoneStacksAssociation);
         YTKACECollectBandControls(overlay, overlay, allStacks.allValues,
                                   CGRectGetMidY(rowFrame), band, 0);
+        // Only the controls next to the icons already in the capsule join it.
+        // A disabled button far away must not stretch the glass over a gap:
+        // the pill covers the buttons that are actually on.
+        NSMutableArray<NSValue *> *pending = [NSMutableArray array];
         for (UIView *native in band) {
             const CGRect frame = [native convertRect:native.bounds toView:overlay];
             if (CGRectIsEmpty(frame) || CGRectGetWidth(frame) > 100.0) continue;
-            surface = any ? CGRectUnion(surface, frame) : frame;
-            any = YES;
+            [pending addObject:[NSValue valueWithCGRect:frame]];
+        }
+        BOOL expanded = YES;
+        while (expanded && pending.count > 0) {
+            expanded = NO;
+            for (NSUInteger index = 0; index < pending.count; index++) {
+                const CGRect frame = pending[index].CGRectValue;
+                if (any && !CGRectIntersectsRect(frame, CGRectInset(surface, -44.0, -44.0))) {
+                    continue;
+                }
+                surface = any ? CGRectUnion(surface, frame) : frame;
+                any = YES;
+                [pending removeObjectAtIndex:index];
+                expanded = YES;
+                break;
+            }
         }
     } else if (bottom) {
         UIView *fullscreen = YTKACEFullscreenButtonNearRow(overlay, row) ?:
