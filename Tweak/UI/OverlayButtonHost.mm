@@ -1783,9 +1783,15 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
         [overlay insertSubview:glass atIndex:0];
     }
     [overlay sendSubviewToBack:glass];
+    // The frame moves inside the player's control animation block, so an
+    // implicit frame animation made the capsule shrink while it faded out.
+    // Resize without animation; the alpha keeps the row's fade.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(glass.frame, surface)) glass.frame = surface;
     const CGFloat radius = MAX(0.0, MIN(CGRectGetWidth(surface), CGRectGetHeight(surface)) * 0.5);
     if (fabs(glass.layer.cornerRadius - radius) > 0.25) glass.layer.cornerRadius = radius;
+    [CATransaction commit];
     if (glass.layer.animationKeys.count == 0 && fabs(glass.alpha - row.alpha) > 0.001) {
         glass.alpha = row.alpha;
     }

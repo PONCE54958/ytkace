@@ -946,7 +946,7 @@ void YTKACEHideProductSubtree(UIView *root) {
     YTKACESweepProductViews(root, YES);
 }
 
-static void YTKACESweepFullscreenButtons(UIView *root);
+static void YTKACESweepFullscreenButtons(UIView *root, UIView *overlay);
 
 static void YTKACEVideoOverlayLayout(UIView *receiver, SEL selector) {
     if (OriginalVideoOverlayLayout != NULL) {
@@ -956,7 +956,7 @@ static void YTKACEVideoOverlayLayout(UIView *receiver, SEL selector) {
     YTKACEApplyProductVisibility(receiver);
     // The fullscreen bottom-left bar can be rebuilt without its own layout
     // hook running; this pass reaches it from the player overlay.
-    YTKACESweepFullscreenButtons(receiver.window ?: receiver);
+    YTKACESweepFullscreenButtons(receiver.window ?: receiver, receiver);
     if (YTKACEOverlayPreference(@"YTKACE.Preference.Overlay.DimmingRemoved")) {
         for (UIView *subview in receiver.subviews) {
             if (YTKACEIsDarkOverlayView(subview)) {
@@ -1701,13 +1701,32 @@ static void YTKACEApplyFullscreenTree(UIView *view, int depth) {
     for (UIView *subview in view.subviews) YTKACEApplyFullscreenTree(subview, depth + 1);
 }
 
-static void YTKACESweepFullscreenButtons(UIView *root) {
-    if (root == nil || !YTKACEHasHiddenFullscreenButton()) return;
+static void YTKACEApplyFullscreenButtonsInTree(UIView *view, int depth, BOOL allowLabel) {
+    if (view == nil || depth > 18) return;
+    NSString *name = YTKACEFullscreenNativeName(view, allowLabel);
+    if (name != nil) {
+        BOOL hide = YTKACEFeatureEnabled(
+            [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
+        YTKACESetFullscreenNativeHidden(view, hide);
+    }
+    for (UIView *subview in view.subviews) {
+        YTKACEApplyFullscreenButtonsInTree(subview, depth + 1, allowLabel);
+    }
+}
+
+static void YTKACESweepFullscreenButtons(UIView *root, UIView *overlay) {
+    if (!YTKACEHasHiddenFullscreenButton()) return;
     static CFTimeInterval lastSweep = 0.0;
     const CFTimeInterval now = CACurrentMediaTime();
     if (now - lastSweep < 0.3) return;
     lastSweep = now;
     YTKACEApplyFullscreenTree(root, 0);
+    // The bar can live inside the player overlay under a class of its own.
+    // Inside the player every like/save/share is the fullscreen row, never the
+    // panel under the video, so the identifiers are enough there.
+    if (overlay != nil && overlay != root) {
+        YTKACEApplyFullscreenButtonsInTree(overlay, 0, NO);
+    }
 }
 
 static void YTKACEFullscreenActionsLayout(UIView *receiver, SEL selector) {
