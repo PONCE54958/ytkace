@@ -1,3 +1,4 @@
+#import "OpenLink.h"
 #import "NavigationVisibility.h"
 #import "../../Runtime/Hooking.h"
 #import "../../Runtime/Preferences.h"
@@ -452,6 +453,7 @@ void YTKACEApplyRightNavigationVisibility(UIView *view) {
     }
     [YTKACENavigationOwners addObject:view];
     YTKACEApplyNavigationSelectors(view);
+    YTKACEAttachOpenLink(YTKACENavigationValue(view, @"searchButton"));
     YTKACEApplyNavigationTree(view);
 }
 

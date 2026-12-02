@@ -2110,6 +2110,37 @@ static BOOL YTKACEBarMinimized(UIView *bar) {
 
 static NSString *YTKACEPivotItemIdentifier(UIView *item);
 
+// A Short opened from Home or a channel plays without the Shorts tab being
+// selected; the bar should still look and behave as it does on that tab.
+static __weak UIViewController *YTKACEVisibleReelRoot;
+
+static BOOL YTKACEShortsOnScreen(UIView *bar) {
+    UIViewController *reel = YTKACEVisibleReelRoot;
+    if (reel.isViewLoaded && reel.view.window != nil && reel.view.window == bar.window) return YES;
+    UIView *selected = YTKACESelectedPivotItem(bar);
+    return selected != nil && [YTKACEPivotItemIdentifier(selected) isEqualToString:@"FEshorts"];
+}
+
+static void YTKACERefreshBarForShorts(void) {
+    UIView *bar = YTKACEMinimizeBar;
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
+}
+
+static IMP OriginalReelRootWillAppear;
+static void YTKACEReelRootWillAppear(UIViewController *receiver, SEL selector, BOOL animated) {
+    ((void (*)(id, SEL, BOOL))OriginalReelRootWillAppear)(receiver, selector, animated);
+    YTKACEVisibleReelRoot = receiver;
+    YTKACERefreshBarForShorts();
+}
+
+static IMP OriginalReelRootDidDisappear;
+static void YTKACEReelRootDidDisappear(UIViewController *receiver, SEL selector, BOOL animated) {
+    ((void (*)(id, SEL, BOOL))OriginalReelRootDidDisappear)(receiver, selector, animated);
+    if (YTKACEVisibleReelRoot == receiver) YTKACEVisibleReelRoot = nil;
+    YTKACERefreshBarForShorts();
+}
+
 static void YTKACEBarSpring(NSTimeInterval response, CGFloat damping, NSTimeInterval delay,
                             dispatch_block_t animations, void (^completion)(BOOL)) {
     UIViewAnimationOptions options = UIViewAnimationOptionBeginFromCurrentState |
@@ -2325,8 +2356,7 @@ static void YTKACESetBarMinimized(UIView *bar, BOOL minimized) {
     if (bar == nil || YTKACEBarMinimized(bar) == minimized) return;
     UIView *selected = YTKACESelectedPivotItem(bar);
     UIView *glass = objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
-    if (minimized && (selected == nil || glass == nil ||
-                      [YTKACEPivotItemIdentifier(selected) isEqualToString:@"FEshorts"])) return;
+    if (minimized && (selected == nil || glass == nil || YTKACEShortsOnScreen(bar))) return;
     if (minimized) {
         CGRect rect = CGRectZero;
         UIImage *image = YTKACERenderItemIcon(selected, &rect);
@@ -3296,6 +3326,21 @@ static BOOL YTKACEPivotBarPointInside(UIView *receiver, SEL selector, CGPoint po
     return playerBar != nil && CGRectContainsPoint(playerBar.frame, point);
 }
 
+static BOOL YTKACEClearStuckBarAnimations(UIView *bar) {
+    NSArray<NSString *> *const keys = @[@"UIPacingAnimationForAnimatorsKey", @"backgroundColor"];
+    BOOL cleared = NO;
+    NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:bar];
+    [views addObjectsFromArray:bar.subviews];
+    for (UIView *view in views) {
+        for (NSString *key in keys) {
+            if ([view.layer animationForKey:key] == nil) continue;
+            [view.layer removeAnimationForKey:key];
+            cleared = YES;
+        }
+    }
+    return cleared;
+}
+
 static UIView *YTKACEPivotBarHitTest(UIView *receiver, SEL selector, CGPoint point, UIEvent *event) {
     if (YTKACEBarMinimized(receiver)) {
         UIView *glass = objc_getAssociatedObject(receiver, YTKACEPivotBarGlassAssociation);
@@ -3304,8 +3349,17 @@ static UIView *YTKACEPivotBarHitTest(UIView *receiver, SEL selector, CGPoint poi
     UIView *scrub = YTKACEScrubTarget(receiver, point, event);
     if (scrub != nil && scrub != YTKACEInlinePlayerBar(receiver)) return scrub;
     if (!CGRectContainsPoint(receiver.bounds, point)) return nil;
-    return OriginalPivotBarHitTest == NULL ? nil
+    UIView *hit = OriginalPivotBarHitTest == NULL ? nil
         : ((id (*)(id, SEL, CGPoint, id))OriginalPivotBarHitTest)(receiver, selector, point, event);
+    // Swiping right out of a Short can leave the bar's color change from that
+    // transition running forever. UIKit skips views that are mid-animation, so
+    // every tab tap lands on the bar itself and goes nowhere. Clear the stale
+    // animation and look again.
+    if (hit == receiver && event.type == UIEventTypeTouches && YTKACEClearStuckBarAnimations(receiver)) {
+        hit = ((id (*)(id, SEL, CGPoint, id))OriginalPivotBarHitTest)(receiver, selector, point, event);
+        YTKACEDebugLog(@"tabbar", @"cleared stuck bar animation, hit=%@", NSStringFromClass(hit.class));
+    }
+    return hit;
 }
 
 static CGFloat const YTKACEMinimizeDistance = 64.0;
@@ -3323,7 +3377,7 @@ static BOOL YTKACEMinimizeEligible(UIScrollView *scrollView, UIView *bar) {
     if (range < YTKACEMinimizeDistance * 1.5) return NO;
     if (!CGRectIntersectsRect([bar convertRect:bar.bounds toView:window], window.bounds)) return NO;
     UIView *selected = YTKACESelectedPivotItem(bar);
-    return selected != nil && ![YTKACEPivotItemIdentifier(selected) isEqualToString:@"FEshorts"];
+    return selected != nil && !YTKACEShortsOnScreen(bar);
 }
 
 static void YTKACEApplyMinimizeProgress(UIView *bar, CGFloat progress, BOOL tracking) {
@@ -3675,7 +3729,7 @@ static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
     }
     CGRect frame = CGRectMake((barWidth - glassWidth) * 0.5, glassTop, glassWidth, glassHeight);
     UIView *current = YTKACESelectedPivotItem(receiver);
-    BOOL darkBar = current != nil && [YTKACEPivotItemIdentifier(current) isEqualToString:@"FEshorts"];
+    BOOL darkBar = current != nil && YTKACEShortsOnScreen(receiver);
     YTKACEMinimizeEnabled = YTKACEFeatureEnabled(YTKACEMinimizeKey);
     YTKACEMinimizeBar = receiver;
     BOOL minimized = YTKACEBarMinimized(receiver);
@@ -4185,6 +4239,10 @@ static void YTKACETabDotLayout(UIView *receiver, SEL selector) {
 }
 
 void YTKACEInstallTabBarHooks(void) {
+    YTKACEInstallInstanceHook(@"YTAppReelWatchRootViewController", @"viewWillAppear:",
+                              (IMP)YTKACEReelRootWillAppear, &OriginalReelRootWillAppear);
+    YTKACEInstallInstanceHook(@"YTAppReelWatchRootViewController", @"viewDidDisappear:",
+                              (IMP)YTKACEReelRootDidDisappear, &OriginalReelRootDidDisappear);
     YTKACEInstallInstanceHook(@"YTSlimStatusBarView", @"layoutSubviews",
                               (IMP)YTKACESlimStatusLayout, &OriginalSlimStatusLayout);
     YTKACEInstallInstanceHook(@"YTSlimStatusBarView", @"didMoveToWindow",
