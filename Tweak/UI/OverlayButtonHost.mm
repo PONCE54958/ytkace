@@ -1437,17 +1437,18 @@ static const void *YTKACEOverlayGlassAssociation = &YTKACEOverlayGlassAssociatio
 static const void *YTKACEOverlayGlyphSourceAssociation = &YTKACEOverlayGlyphSourceAssociation;
 static const void *YTKACEOverlayGlyphResultAssociation = &YTKACEOverlayGlyphResultAssociation;
 
-// One visual size for every glyph. The features bring their own shapes (SF
-// Symbols at 20 or 21pt, 24pt assets, hand-drawn 22pt), which is why some
-// icons looked bigger than others. Draw them into the same 22pt-tall box,
-// keeping the aspect ratio and never wider than 30pt.
+// One visual size for every glyph, matching YouTube's own icons in the same
+// bar (cast, captions, gear draw a 20pt box). The features bring their own
+// shapes (SF Symbols at 20 or 21pt, 24pt assets, hand-drawn 22pt), which is
+// why some icons looked bigger than others. Draw them into the same 20pt-tall
+// box, keeping the aspect ratio and never wider than 26pt.
 static UIImage *YTKACEOverlayGlyph(UIImage *image) {
     if (image == nil || image.size.width <= 0.0 || image.size.height <= 0.0) return image;
-    CGFloat scale = 22.0 / image.size.height;
-    CGSize size = CGSizeMake(ceil(image.size.width * scale), 22.0);
-    if (size.width > 30.0) {
-        scale = 30.0 / image.size.width;
-        size = CGSizeMake(30.0, ceil(image.size.height * scale));
+    CGFloat scale = 20.0 / image.size.height;
+    CGSize size = CGSizeMake(ceil(image.size.width * scale), 20.0);
+    if (size.width > 26.0) {
+        scale = 26.0 / image.size.width;
+        size = CGSizeMake(26.0, ceil(image.size.height * scale));
     }
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
     format.opaque = NO;
@@ -1584,9 +1585,11 @@ static BOOL YTKACEIsGlassView(UIView *view) {
 static void YTKACEUnionGlassAround(UIView *view, UIView *overlay, CGRect around,
                                    CGRect *surface, int depth) {
     if (depth > 10 || view.hidden) return;
+    const CGRect limit = CGRectInset(around, -260.0, -24.0);
     if (YTKACEIsGlassView(view) && CGRectGetWidth(view.bounds) > 1.0) {
         const CGRect frame = [view convertRect:view.bounds toView:overlay];
-        if (CGRectIntersectsRect(frame, CGRectInset(around, -16.0, -16.0))) {
+        if (CGRectIntersectsRect(frame, CGRectInset(around, -16.0, -16.0)) &&
+            CGRectContainsRect(limit, frame)) {
             *surface = CGRectUnion(*surface, frame);
         }
     }
@@ -1631,6 +1634,20 @@ static void YTKACERestoreNativeGlass(UIView *view) {
     for (UIView *subview in view.subviews) YTKACERestoreNativeGlass(subview);
 }
 
+// A row capsule is a band: its height is the row's height, not the player's.
+// A frame measured while a layout pass is running can come back in another
+// coordinate space; unioning one such rect painted the whole video with
+// glass. Every rect that joins the surface has to fit next to the row.
+static BOOL YTKACEBandFrameFits(CGRect frame, CGRect rowFrame) {
+    if (CGRectIsEmpty(frame) || CGRectIsEmpty(rowFrame)) return NO;
+    const CGFloat maxHeight = MAX(56.0, CGRectGetHeight(rowFrame) + 24.0);
+    const CGFloat maxWidth = MAX(220.0, CGRectGetWidth(rowFrame) + 520.0);
+    if (CGRectGetHeight(frame) > maxHeight) return NO;
+    if (CGRectGetWidth(frame) > maxWidth) return NO;
+    if (fabs(CGRectGetMidY(frame) - CGRectGetMidY(rowFrame)) > 34.0) return NO;
+    return YES;
+}
+
 // The capsule lives on the player overlay so YouTube's own icons stay sharp
 // on top of it. Build its surface from the row's visible icons plus the
 // native ones that share the same line, and drop it when nothing is left.
@@ -1666,13 +1683,14 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
         return;
     }
     [row layoutIfNeeded];
+    const CGRect rowFrame = [row convertRect:row.bounds toView:overlay];
 
     BOOL any = NO;
     CGRect surface = CGRectZero;
     for (UIView *item in row.arrangedSubviews) {
         if (item.hidden || item.alpha < 0.05 || CGRectIsEmpty(item.frame)) continue;
         const CGRect frame = [item convertRect:item.bounds toView:overlay];
-        if (CGRectIsEmpty(frame)) continue;
+        if (!YTKACEBandFrameFits(frame, rowFrame)) continue;
         surface = any ? CGRectUnion(surface, frame) : frame;
         any = YES;
     }
@@ -1684,11 +1702,10 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
             UIView *native = YTKACEFindIdentified(overlay, identifier, @[], 0);
             if (native == nil || !YTKACEViewShown(native)) continue;
             const CGRect frame = [native convertRect:native.bounds toView:overlay];
-            if (CGRectIsEmpty(frame)) continue;
+            if (!YTKACEBandFrameFits(frame, rowFrame)) continue;
             surface = any ? CGRectUnion(surface, frame) : frame;
             any = YES;
         }
-        const CGRect rowFrame = [row convertRect:row.bounds toView:overlay];
         NSMutableArray<UIView *> *band = [NSMutableArray array];
         NSDictionary *allStacks =
             objc_getAssociatedObject(overlay, YTKACEOverlayZoneStacksAssociation);
@@ -1700,7 +1717,8 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
         NSMutableArray<NSValue *> *pending = [NSMutableArray array];
         for (UIView *native in band) {
             const CGRect frame = [native convertRect:native.bounds toView:overlay];
-            if (CGRectIsEmpty(frame) || CGRectGetWidth(frame) > 100.0) continue;
+            if (!YTKACEBandFrameFits(frame, rowFrame)) continue;
+            if (CGRectGetWidth(frame) > 100.0) continue;
             [pending addObject:[NSValue valueWithCGRect:frame]];
         }
         BOOL expanded = YES;
@@ -1737,6 +1755,15 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
     }
 
     if (!any || CGRectIsEmpty(surface)) {
+        for (UIVisualEffectView *glass in glasses) [glass removeFromSuperview];
+        [glasses removeAllObjects];
+        return;
+    }
+    // A capsule taller than a row, or far wider than it, means a frame was
+    // read mid-layout. Drawing it would blur the whole video, so leave the
+    // row without glass this pass and measure it again on the next one.
+    if (CGRectGetHeight(surface) > MAX(56.0, CGRectGetHeight(rowFrame) + 24.0) ||
+        CGRectGetWidth(surface) > MAX(240.0, CGRectGetWidth(rowFrame) + 560.0)) {
         for (UIVisualEffectView *glass in glasses) [glass removeFromSuperview];
         [glasses removeAllObjects];
         return;
