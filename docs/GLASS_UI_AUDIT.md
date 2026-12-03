@@ -86,3 +86,31 @@ de tamaño de letra del sistema; y el modo oscuro probado **con** vidrio y **sin
 
 **Lo que queda pendiente y necesita un teléfono:** los puntos 4 y 5 no se pueden
 cerrar leyendo código. Van con capturas antes/después, como el resto del proyecto.
+
+## Resultados (2026-12-03)
+
+Primera pasada de la tarea `docs/TASKS/glass-overlay-audit.md`, hecha **sobre el
+código**, sin dispositivo. Las reglas numéricas se aplicaron donde el componente
+decide su propio marco; en las superficies de Apple no hay nada que mover sin
+pelear con el sistema.
+
+| Superficie | Caso | Qué se vio | Qué se cambió | Evidencia |
+| --- | --- | --- | --- | --- |
+| Aviso propio (`Notice.mm`) | texto largo, rotación | Margen lateral de 14 pt, no los 16 pt de la regla | Ancho máximo a 16 pt por lado sobre el safe area; el banner se recoloca solo en cada layout | `Tweak/UI/Notice.mm:166` |
+| Tarjeta de descarga (`DownloadProgressView.mm`) | extremo derecho, rotación, iPad | Margen de 12 pt y centrada sobre la ventana, ignorando el safe area lateral | 16 pt por lado sobre el safe area, ancho máximo 400, alineada al margen en iPad | `Tweak/Features/Downloads/DownloadProgressView.mm:176-186` |
+| Hojas (`GlassSheets.mm`) | dentro de panel que scrollea | No aplica | Son hojas del sistema: el tweak solo dibuja el vidrio dentro de su bounds, no decide el marco | `Tweak/Features/Navigation/GlassSheets.mm:131-146` |
+| Menús del tweak | separación al disparador, voltear | No aplica | Se abren con `UIAlertController`/`UIMenu`: ancla, volteo y desplazamiento los pone el sistema | `Tweak/Settings/*.mm` |
+| Ajustes (`Tweak/Settings/`) | último renglón, diálogo largo | No aplica | Igual: celdas y alertas son del sistema | — |
+
+Además, en el overlay del reproductor (misma familia de fallos):
+
+- La cápsula de cada fila se acota a la banda de la fila; un frame leído a mitad de
+  layout ya no puede cubrir el vídeo de vidrio.
+- Los glifos propios se dibujan a 20 pt de alto (máximo 26 de ancho), la caja de
+  cast, subtítulos y ajustes; el botón de calidad usa texto de 12 pt con dígitos
+  monoespaciados.
+- El vidrio de la fila funde con ella y **no** se redimensiona durante el fundido.
+
+**Pendiente y no verificable aquí:** los cinco casos con captura en el teléfono
+(último renglón, extremo derecho, menú dentro de panel que scrollea, diálogo largo,
+rotación) y la paridad en los tres fondos. Sin esas capturas la tarea no se cierra.

@@ -172,11 +172,17 @@ NSNotificationName const YTKACEDownloadJobsDidChangeNotification = @"YTKACEDownl
 - (void)layoutCard {
     UIWindow *window = [self keyWindow];
     if (window == nil || self.card.superview == nil) return;
-    CGFloat width = MIN(CGRectGetWidth(window.bounds) - 24.0, 400.0);
+    // 16pt from each window edge, and never under the home indicator or the
+    // tab bar; the same margins apply in landscape, where the width is larger.
+    const CGFloat margin = 16.0;
+    const UIEdgeInsets safe = window.safeAreaInsets;
+    const CGFloat available = CGRectGetWidth(window.bounds) - margin * 2.0 - safe.left - safe.right;
+    CGFloat width = MIN(available, 400.0);
     CGFloat height = 64.0;
-    CGFloat bottom = window.safeAreaInsets.bottom + 52.0;
+    CGFloat bottom = safe.bottom + 52.0;
     CGFloat x = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad
-        ? 12.0 : (CGRectGetWidth(window.bounds) - width) * 0.5;
+        ? margin + safe.left
+        : safe.left + (CGRectGetWidth(window.bounds) - safe.left - safe.right - width) * 0.5;
     CGRect target = CGRectMake(x, CGRectGetHeight(window.bounds) - bottom - height - 8.0, width, height);
     self.card.bounds = CGRectMake(0.0, 0.0, width, height);
     self.card.center = CGPointMake(CGRectGetMidX(target), CGRectGetMidY(target));

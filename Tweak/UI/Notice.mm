@@ -163,7 +163,7 @@ void YTKACEShowNotice(NSString *message) {
             [banner.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
             [banner.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-54.0],
             [banner.widthAnchor constraintGreaterThanOrEqualToConstant:160.0],
-            [banner.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor constant:-28.0],
+            [banner.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor constant:-32.0],
             [label.topAnchor constraintEqualToAnchor:banner.topAnchor constant:12.0],
             [label.bottomAnchor constraintEqualToAnchor:banner.bottomAnchor constant:-12.0],
             [label.leadingAnchor constraintEqualToAnchor:banner.leadingAnchor constant:16.0],

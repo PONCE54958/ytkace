@@ -129,10 +129,15 @@ static void YTKACEStyleQualityButton(UIButton *button) {
         [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     }
-    button.titleLabel.font = [UIFont systemFontOfSize:compact ? 10.0 : 17.0 weight:UIFontWeightSemibold];
+    // The row draws its glyphs at 20pt; a 17pt label filled the whole 40pt
+    // button and read as bigger than the icons around it. Keep the text in the
+    // same optical box as a glyph, with digits that do not change width.
+    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:compact ? 9.0 : 12.0
+                                                    weight:UIFontWeightSemibold];
+    button.titleLabel.font = font;
     button.titleLabel.numberOfLines = compact ? 3 : 1;
     NSLayoutConstraint *minimum = objc_getAssociatedObject(button, YTKACEQualityMinWidthAssociation);
-    minimum.constant = compact ? 24.0 : 40.0;
+    minimum.constant = compact ? 22.0 : 36.0;
 }
 
 static void YTKACESetQualityTitle(UIButton *button, NSString *quality) {
