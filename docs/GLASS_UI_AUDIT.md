@@ -1,0 +1,88 @@
+# Auditoría de UI de vidrio: qué aplica de las referencias y qué ya está
+
+Escrito el 2026-12-01, al integrar en este fork las referencias de UI que salieron
+del archivo de bookmarks. **No es una lista de deseos: la primera mitad es una
+comprobación del código, con `file:line`.** Tres de las cinco ideas ya están
+implementadas o las resuelve el sistema; lo que queda de verdad es la auditoría de
+overlays y el criterio de paridad.
+
+## 1. La regla del título de navegación — ya cumplida
+
+La regla dice: en vidrio líquido **no uses título de navegación**, pon un botón en
+la barra; así no queda la barra difuminada que se ve al hacer scroll.
+
+`Tweak/Features/Navigation/GlassChrome.mm:682-698` ya hace exactamente eso: recoge
+los botones de la barra (`YTKACEShareBarItems`, `YTKACECollectTopButtons`), los
+mete en el vidrio (`YTKACEGlassInsideButton`) o los deja limpios
+(`YTKACEClearInsideGlass`, `YTKACEQuietButton`), y apaga el fondo compartido del
+sistema (`setHidesSharedBackground:NO`, `GlassChrome.mm:717-724`). No hay título
+que quitar: la barra es de botones.
+
+**Conclusión: nada que hacer.** Se apunta aquí para que no se «arregle» dos veces.
+
+## 2. Elegir tinta clara u oscura muestreando el fondo — no aplica, y sería peor
+
+La idea venía de `glasswork/adapt.js` (web): muestrear el fondo en una rejilla de
+5×3 y elegir tinta clara u oscura **con histéresis** para que no parpadee al
+cambiar el contenido de detrás.
+
+En este proyecto **eso lo hace el sistema**. El vidrio se crea con
+`UIGlassEffect` (`GlassChrome.mm:204-215`, `YTKACEMakeSettingsGlass`; y `:45` para la comprobación) en iOS 26, y
+`UIGlassEffect` resuelve por sí solo el contraste del contenido que va encima.
+Muestrear el fondo a mano y forzar `tintColor` en los controles de YouTube haría
+dos cosas malas a la vez: pelear con el sistema y pisar el tinte de la app anfitriona.
+
+**Conclusión: no se implementa.** En la web hay que resolverlo a mano porque el CSS
+no sabe qué hay detrás; en iOS 26 eso ya está resuelto y duplicarlo sería el error.
+
+## 3. Paridad con el vidrio de Apple — criterio, no código
+
+De `onlymoein/liquidglass` lo único que se trae es su carpeta `parity/`: cómo se
+comprueba que un efecto se **parece** al original. Aplicado aquí:
+
+- La comparación no es «se ve bonito», es **captura contra captura**: el mismo
+  control del sistema (barra de pestañas, hoja, menú) en la app de YouTube sin el
+  tweak y con el tweak, a la misma anchura y con el mismo contenido detrás.
+- Se compara en **tres estados**: fondo claro, fondo con miniatura de vídeo y fondo
+  oscuro. El vidrio que solo aguanta un estado no está hecho.
+- Se rechaza si el borde del vidrio se ve **dos veces** (el del sistema y el
+  nuestro), que es el fallo clásico al superponer un `UIVisualEffectView`.
+
+## 4. Auditoría de overlays — lo único que sí queda por hacer
+
+Viene del prompt de @Kubai087 (archivo de bookmarks, ficha del 29-nov). No es
+código: es una batería de fallos con números, que hay que ir a buscar **en el
+dispositivo**. Números que se adoptan tal cual:
+
+| Regla | Valor |
+| --- | --- |
+| Margen del overlay a la ventana | **16 pt** por cada lado, y además por debajo de la barra fija y de la barra inferior |
+| Separación del menú a su disparador | **8 pt** |
+| Si no cabe en el lado preferido | **voltear** al otro lado, luego **desplazar** dentro |
+| Si sigue sin caber de alto | **limitar** a la altura disponible y **scroll interno** |
+| Diálogos | título y barra de botones **fijos**; solo scrollea el contenido, con línea de 1 pt donde pasa por debajo |
+| Recolocación | al **abrir**, al **scrollear**, al **cambiar de tamaño** y al **redimensionar la ventana** — no una vez sola |
+
+Superficies de este proyecto que hay que recorrer con esa lista:
+
+- `Tweak/UI/Notice.mm` — los avisos propios.
+- Los popups de descarga y el mini reproductor (`Tweak/Features/Downloads/`).
+- El vidrio de hojas (`GlassSheets.mm`) y los menús que abre el tweak.
+- Los ajustes propios (`Tweak/Settings/`), que usan `UIAlertController` y pickers.
+
+Y los cinco casos que hay que provocar en cada uno, porque son los que rompen:
+el **último renglón de una lista larga**, el **extremo derecho de la barra**, dentro
+de un **panel que scrollea**, un **diálogo con su contenido más largo**, y **rotar
+el teléfono** con el overlay abierto.
+
+## 5. Lista de comprobación antes de dar por buena una pantalla
+
+De `checklist.design`, en su parte de apps y móvil, reducida a lo que este proyecto
+toca: zonas seguras respetadas arriba y abajo; nada tapado por la barra de pestañas
+de vidrio; todo control alcanzable con un pulgar; texto que no se corta al cambiar
+de tamaño de letra del sistema; y el modo oscuro probado **con** vidrio y **sin** él.
+
+---
+
+**Lo que queda pendiente y necesita un teléfono:** los puntos 4 y 5 no se pueden
+cerrar leyendo código. Van con capturas antes/después, como el resto del proyecto.
