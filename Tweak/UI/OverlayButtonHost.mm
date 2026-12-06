@@ -30,6 +30,7 @@ static const void *YTKACEOverlayGroupAssociation = &YTKACEOverlayGroupAssociatio
 static const void *YTKACEOverlayPlacedAssociation = &YTKACEOverlayPlacedAssociation;
 static const void *YTKACETopSlotsAssociation = &YTKACETopSlotsAssociation;
 static const void *YTKACEOverlayMadeAssociation = &YTKACEOverlayMadeAssociation;
+static const void *YTKACEOverlayPressAssociation = &YTKACEOverlayPressAssociation;
 static const void *YTKACEOverlayAnchorAssociation = &YTKACEOverlayAnchorAssociation;
 static const void *YTKACEOverlayOwnerAssociation = &YTKACEOverlayOwnerAssociation;
 static const void *YTKACEOverlayRetryAssociation = &YTKACEOverlayRetryAssociation;
@@ -376,11 +377,30 @@ static UIView *YTKACEFullscreenActionsHitTest(UIView *receiver, SEL selector, CG
 
 @implementation YTKACEColumnStackView
 
+// The width a row should reserve for one of our buttons. Most are pinned to
+// 40pt; the text ones (speed's value) size to their title. Measured by the
+// button's own width constraint, not intrinsicContentSize: a pinned text
+// button (quality's "1080p60") reports its title width there, which made the
+// row leave a gap and the glass stretch past the square chip.
+static CGFloat YTKACEOverlayButtonWidth(UIView *view) {
+    if (view == nil) return 40.0;
+    for (NSLayoutConstraint *constraint in view.constraints) {
+        if (!constraint.active || constraint.firstItem != view ||
+            constraint.firstAttribute != NSLayoutAttributeWidth) continue;
+        if (constraint.relation == NSLayoutRelationEqual && constraint.constant > 0.0) {
+            return ceil(constraint.constant);
+        }
+    }
+    const CGFloat fitted = [view systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width;
+    const CGFloat intrinsic = view.intrinsicContentSize.width;
+    CGFloat width = fitted > 0.0 && fitted != UIViewNoIntrinsicMetric ? fitted : intrinsic;
+    if (!isfinite(width) || width <= 0.0) width = 40.0;
+    return ceil(MAX(40.0, width));
+}
+
 // Our buttons are 40pt square; text ones (quality, speed) get wider.
 static CGSize YTKACEColumnButtonSize(UIView *view) {
-    const CGSize intrinsic = view.intrinsicContentSize;
-    const CGFloat width = intrinsic.width > 0.0 && intrinsic.width != UIViewNoIntrinsicMetric ? intrinsic.width : 40.0;
-    return CGSizeMake(ceil(MAX(40.0, width)), 40.0);
+    return CGSizeMake(YTKACEOverlayButtonWidth(view), 40.0);
 }
 
 - (NSMutableArray<UIView *> *)items {
@@ -784,13 +804,11 @@ static void YTKACEStackGroups(UIStackView *stack, NSMutableArray<NSString *> *na
     for (UIView *view in stack.arrangedSubviews) {
         if (view.hidden) continue;
         NSString *group = objc_getAssociatedObject(view, YTKACEOverlayGroupAssociation) ?: @"";
-        // A text button (quality) changes width with its title; measure the
+        // A text button (speed) changes width with its title; measure the
         // laid-out button, not a size cached before the title changed.
         [view setNeedsLayout];
         [view layoutIfNeeded];
-        // The row can squeeze a button; a text one's own width is its title's.
-        const CGFloat width = ceil(MAX([view systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width,
-                                       view.intrinsicContentSize.width));
+        const CGFloat width = YTKACEOverlayButtonWidth(view);
         if (current != nil && [group isEqualToString:current]) {
             widths[widths.count - 1] = @(widths.lastObject.doubleValue + stack.spacing + width);
             lastViews[lastViews.count - 1] = view;
@@ -1370,6 +1388,8 @@ static BOOL YTKACELayoutFullscreenStack(UIView *overlay, UIStackView *stack) {
 @interface YTKACEOverlayTapRouter : NSObject
 + (instancetype)sharedRouter;
 - (void)buttonTouched:(UIButton *)button;
+- (void)buttonPressed:(UIButton *)button;
+- (void)buttonReleased:(UIButton *)button;
 @end
 
 @implementation YTKACEOverlayTapRouter
@@ -1379,6 +1399,33 @@ static BOOL YTKACELayoutFullscreenStack(UIView *overlay, UIStackView *stack) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{ router = [YTKACEOverlayTapRouter new]; });
     return router;
+}
+
+// YouTube's own player buttons shrink and dim while they're held. Our
+// buttons sat still, so touching one of them felt dead next to the native
+// gear, captions or fullscreen. Animate only the button: the row's fade and
+// the glass keep their own alpha, and the frame is unchanged so the capsule
+// does not resize while the finger is down.
+static void YTKACEAnimateOverlayPress(UIButton *button, BOOL pressed) {
+    if (button == nil) return;
+    [UIView animateWithDuration:pressed ? 0.09 : 0.18
+                          delay:0.0
+                        options:UIViewAnimationOptionBeginFromCurrentState |
+                                UIViewAnimationOptionAllowUserInteraction |
+                                UIViewAnimationOptionCurveEaseOut
+                     animations:^{
+        button.transform = CGAffineTransformMakeScale(pressed ? 0.86 : 1.0,
+                                                      pressed ? 0.86 : 1.0);
+        button.alpha = pressed ? 0.55 : 1.0;
+    } completion:nil];
+}
+
+- (void)buttonPressed:(UIButton *)button {
+    YTKACEAnimateOverlayPress(button, YES);
+}
+
+- (void)buttonReleased:(UIButton *)button {
+    YTKACEAnimateOverlayPress(button, NO);
 }
 
 - (void)buttonTouched:(UIButton *)button {
@@ -1974,6 +2021,22 @@ static UIView *YTKACEControlsHitTest(UIView *receiver, SEL selector, CGPoint poi
     return control != nil ? control : hit;
 }
 
+// Every one of our buttons gets the same held-down feedback, including the
+// ones reused after a row changed.
+static void YTKACEInstallOverlayPressEffect(UIButton *button) {
+    if (button == nil ||
+        objc_getAssociatedObject(button, YTKACEOverlayPressAssociation) != nil) return;
+    objc_setAssociatedObject(button, YTKACEOverlayPressAssociation, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [button addTarget:YTKACEOverlayTapRouter.sharedRouter
+               action:@selector(buttonPressed:)
+     forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+    [button addTarget:YTKACEOverlayTapRouter.sharedRouter
+               action:@selector(buttonReleased:)
+     forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
+                      UIControlEventTouchCancel | UIControlEventTouchDragExit];
+}
+
 UIButton *YTKACEOverlayButton(UIStackView *stack,
                               NSString *identifier,
                               NSString *symbolName,
@@ -1996,6 +2059,12 @@ UIButton *YTKACEOverlayButton(UIStackView *stack,
                 objc_setAssociatedObject(view, YTKACEOverlayGroupAssociation, YTKACECurrentOverlayGroup,
                                          OBJC_ASSOCIATION_COPY_NONATOMIC);
             }
+            // A button reused after its row was rebuilt may still be mid-press
+            // if the row went away before the touch ended.
+            [view.layer removeAllAnimations];
+            view.transform = CGAffineTransformIdentity;
+            view.alpha = 1.0;
+            YTKACEInstallOverlayPressEffect((UIButton *)view);
             return (UIButton *)view;
         }
     }
@@ -2018,6 +2087,7 @@ UIButton *YTKACEOverlayButton(UIStackView *stack,
     [button addTarget:YTKACEOverlayTapRouter.sharedRouter action:@selector(buttonTouched:)
      forControlEvents:UIControlEventTouchDown];
     [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+    YTKACEInstallOverlayPressEffect(button);
     [button.widthAnchor constraintEqualToConstant:40.0].active = YES;
     [button.heightAnchor constraintEqualToConstant:40.0].active = YES;
     if (YTKACECurrentOverlayGroup != nil) {

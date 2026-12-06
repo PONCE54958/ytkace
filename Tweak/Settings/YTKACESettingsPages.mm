@@ -1895,7 +1895,10 @@ static NSDictionary *YTKACEPlayerDefinition(void) {
             YTKACEToggle(@"Remove Save", @"YTKACE.Preference.Fullscreen.SaveHidden", @"", @""),
             YTKACEToggle(@"Remove Share", @"YTKACE.Preference.Fullscreen.ShareHidden", @"", @""),
             YTKACEToggle(@"Remove Ask Button", @"YTKACE.Preference.Fullscreen.AskHidden", @"", @""),
-            YTKACEToggle(@"Remove ⋯ Button", @"YTKACE.Preference.Fullscreen.OverflowHidden", @"", @"")
+            YTKACEToggle(@"Remove ⋯ Button", @"YTKACE.Preference.Fullscreen.OverflowHidden", @"", @""),
+            YTKACEToggle(@"Remove Thanks", @"YTKACE.Preference.Fullscreen.ThanksHidden", @"", @""),
+            YTKACEToggle(@"Remove Report", @"YTKACE.Preference.Fullscreen.ReportHidden", @"", @""),
+            YTKACEToggle(@"Remove Remix", @"YTKACE.Preference.Fullscreen.RemixHidden", @"", @"")
         ],
         @[
             YTKACESegmentedStacked(@"Progress bar style", @"YTKACE.Preference.Progress.Style",

@@ -1492,6 +1492,69 @@ static BOOL YTKACEOrderFullscreenPill(id pill, NSArray *slots, NSArray<NSString 
     return changed;
 }
 
+// Names for the bar's buttons whatever id YouTube drew them with. Newer
+// builds give Comments, Ask and ⋯ their own identifiers instead of the shared
+// id.elements.button, and those still have to answer the Remove switches.
+static NSString *YTKACEFullscreenIdentifierName(NSString *identifier) {
+    if (identifier.length == 0) return nil;
+    if ([identifier isEqualToString:@"id.video.like.button"]) return @"Like";
+    if ([identifier isEqualToString:@"id.video.dislike.button"]) return @"Dislike";
+    if ([identifier isEqualToString:@"id.video.add_to.button"] ||
+        [identifier isEqualToString:@"id.video.save.button"]) return @"Save";
+    if ([identifier isEqualToString:@"id.video.share.button"]) return @"Share";
+    if ([identifier isEqualToString:@"id.video.comments.button"]) return @"Comments";
+    if ([identifier isEqualToString:@"id.video.ask.button"]) return @"Ask";
+    if ([identifier isEqualToString:@"id.video.more.button"] ||
+        [identifier isEqualToString:@"id.player.overflow.button"]) return @"Overflow";
+    return nil;
+}
+
+static NSString *YTKACEFullscreenLabel(id node) {
+    id value = YTKACEFullscreenGet(node, @"accessibilityLabel");
+    return [value isKindOfClass:NSString.class] ? value : @"";
+}
+
+// The label names the shared-id buttons when the response's order cannot be
+// lined up with what YouTube drew. Tokens cover the app's main languages.
+static NSString *YTKACEFullscreenLabelName(NSString *label) {
+    NSString *text = label.lowercaseString;
+    if (text.length == 0) return nil;
+    for (NSString *token in @[@"comment", @"coment", @"komment", @"commentaire", @"commento",
+                              @"评论", @"留言", @"コメント", @"댓글", @"تعليق", @"коммент",
+                              @"yorum", @"ความคิดเห็น", @"bình luận", @"opmerking"]) {
+        if ([text containsString:token]) return @"Comments";
+    }
+    for (NSString *token in @[@"ask", @"pregunt", @"pergunt", @"demand", @"frag", @"chied",
+                              @"soru", @"質問", @"질문", @"提问", @"اسأل", @"спрос", @"sor",
+                              @"hỏi", @"vraag"]) {
+        if ([text containsString:token]) return @"Ask";
+    }
+    for (NSString *token in @[@"more", @"más", @"mas", @"mehr", @"plus", @"altro", @"mais",
+                              @"daha", @"その他", @"더보기", @"更多", @"المزيد", @"ещё", @"еще",
+                              @"diğer", @"overig", @"overige", @"outros", @"meer"]) {
+        if ([text containsString:token]) return @"Overflow";
+    }
+    return nil;
+}
+
+// The response's names for the shared-id buttons: the ones not already
+// claimed by a button that has an identifier of its own.
+static NSMutableArray<NSString *> *YTKACEFullscreenElementNames(NSArray *buttons) {
+    NSMutableSet<NSString *> *reserved = [NSMutableSet set];
+    for (id button in buttons) {
+        if ([YTKACEFullscreenID(button) isEqualToString:@"id.elements.button"]) continue;
+        NSString *name = YTKACEFullscreenIdentifierName(YTKACEFullscreenID(button));
+        if (name != nil) [reserved addObject:name];
+    }
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *name in YTKACEFullscreenBarNames() ?: @[]) {
+        if (name.length == 0 || [name isEqualToString:@"?"]) continue;
+        if ([reserved containsObject:name]) continue;
+        [names addObject:name];
+    }
+    return names;
+}
+
 static void YTKACEApplyFullscreenBar(UIView *bar) {
     id root = nil;
     for (UIView *subview in bar.subviews) {
@@ -1531,17 +1594,7 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
     }
     // When the response's bar was read, the shared-id buttons are named in
     // the order it listed them; that also works when Dislike isn't there.
-    NSMutableArray<NSString *> *elementNames = [NSMutableArray array];
-    for (NSString *name in YTKACEFullscreenBarNames() ?: @[]) {
-        if (![@[@"Like", @"Dislike", @"Save", @"Share"] containsObject:name]) {
-            [elementNames addObject:[name isEqualToString:@"?"] ? @"" : name];
-        }
-    }
-    NSUInteger elementCount = 0;
-    for (id button in buttons) {
-        if ([YTKACEFullscreenID(button) isEqualToString:@"id.elements.button"]) elementCount++;
-    }
-    if (elementNames.count != elementCount) [elementNames removeAllObjects];
+    NSMutableArray<NSString *> *elementNames = YTKACEFullscreenElementNames(buttons);
     NSUInteger elementIndex = 0;
     BOOL afterDislike = NO;
     NSUInteger shown = 0;
@@ -1551,13 +1604,14 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
         NSString *identifier = YTKACEFullscreenID(button);
         NSString *key = objc_getAssociatedObject(button, YTKACEFullscreenNameKey);
         if (key == nil) {
-            if ([identifier isEqualToString:@"id.video.like.button"]) key = @"Like";
-            else if ([identifier isEqualToString:@"id.video.dislike.button"]) key = @"Dislike";
-            else if ([identifier isEqualToString:@"id.video.add_to.button"]) key = @"Save";
-            else if ([identifier isEqualToString:@"id.video.share.button"]) key = @"Share";
-            else if ([identifier isEqualToString:@"id.elements.button"]) {
-                key = elementIndex < elementNames.count ? elementNames[elementIndex]
-                    : (afterDislike ? @"Comments" : (index == last ? @"Overflow" : @"Ask"));
+            key = YTKACEFullscreenIdentifierName(identifier);
+            if (key == nil && [identifier isEqualToString:@"id.elements.button"]) {
+                // The label is the most reliable name when YouTube drew a
+                // button whose identifier does not match the response order.
+                NSString *labelName = YTKACEFullscreenLabelName(YTKACEFullscreenLabel(button));
+                if (labelName != nil) key = labelName;
+                else if (elementIndex < elementNames.count) key = elementNames[elementIndex];
+                else key = index == last ? @"Overflow" : (afterDislike ? @"Comments" : @"Ask");
             }
             if (key != nil) objc_setAssociatedObject(button, YTKACEFullscreenNameKey, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
         }
@@ -1579,19 +1633,20 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
 
 static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
     NSString *identifier = view.accessibilityIdentifier;
-    if ([identifier isEqualToString:@"id.video.like.button"]) return @"Like";
-    if ([identifier isEqualToString:@"id.video.dislike.button"]) return @"Dislike";
-    if ([identifier isEqualToString:@"id.video.add_to.button"]) return @"Save";
-    if ([identifier isEqualToString:@"id.video.save.button"]) return @"Save";
-    if ([identifier isEqualToString:@"id.video.share.button"]) return @"Share";
-    if ([identifier isEqualToString:@"id.video.comments.button"]) return @"Comments";
-    if ([identifier isEqualToString:@"id.video.ask.button"]) return @"Ask";
-    if ([identifier isEqualToString:@"id.video.more.button"]) return @"Overflow";
-    if (!allowLabel || identifier.length != 0) return nil;
+    NSString *named = YTKACEFullscreenIdentifierName(identifier);
+    if (named != nil) return named;
+    if (!allowLabel) return nil;
+    NSString *label = view.accessibilityLabel.lowercaseString;
+    if (label.length == 0) return nil;
+    // The shared id's label is the only way to tell Comments, Ask and ⋯ apart
+    // when YouTube drew them with id.elements.button.
+    if ([identifier isEqualToString:@"id.elements.button"]) {
+        return YTKACEFullscreenLabelName(label);
+    }
+    if (identifier.length != 0) return nil;
     // Some builds draw the bar's buttons without an identifier. Inside the bar
     // the label names the button, so Save and Ask still answer the setting.
-    NSString *label = view.accessibilityLabel.lowercaseString;
-    if (label.length == 0 || label.length > 24) return nil;
+    if (label.length > 24) return nil;
     if ([label containsString:@"save"] || [label containsString:@"guardar"]) return @"Save";
     if ([label containsString:@"ask"] || [label containsString:@"preguntar"]) return @"Ask";
     if ([label containsString:@"share"] || [label containsString:@"compartir"]) return @"Share";
@@ -1652,24 +1707,35 @@ static void YTKACEApplyFullscreenNativeVisibility(UIView *bar) {
         const CGFloat b = [right convertRect:right.bounds toView:bar].origin.x;
         return [@(a) compare:@(b)];
     }];
+    // Views whose identifier or label named them are already done above.
+    NSMutableArray<UIView *> *unnamed = [NSMutableArray array];
+    for (UIView *element in elements) {
+        if (YTKACEFullscreenNativeName(element, YES) == nil) [unnamed addObject:element];
+    }
+    if (unnamed.count == 0) return;
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSString *name in YTKACEFullscreenBarNames() ?: @[]) {
+        if (name.length == 0 || [name isEqualToString:@"?"]) continue;
         if ([@[@"Like", @"Dislike", @"Save", @"Share"] containsObject:name]) continue;
-        [names addObject:[name isEqualToString:@"?"] ? @"" : name];
+        // A button with its own identifier (newer builds) already owns it.
+        if (known[name] != nil) continue;
+        [names addObject:name];
     }
-    if (names.count != elements.count) return;
-    for (NSUInteger index = 0; index < elements.count; index++) {
-        NSString *name = names[index];
-        if (name.length == 0) continue;
+    for (NSUInteger index = 0; index < unnamed.count; index++) {
+        NSString *name = index < names.count ? names[index] : nil;
+        if (name == nil) {
+            name = index == unnamed.count - 1 ? @"Overflow"
+                : (index == 0 ? @"Comments" : @"Ask");
+        }
         BOOL hide = YTKACEFeatureEnabled(
             [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
-        YTKACESetFullscreenNativeHidden(elements[index], hide);
+        YTKACESetFullscreenNativeHidden(unnamed[index], hide);
     }
 }
 
 static BOOL YTKACEHasHiddenFullscreenButton(void) {
     for (NSString *name in @[@"Like", @"Dislike", @"Comments", @"Save", @"Share",
-                             @"Ask", @"Overflow"]) {
+                             @"Ask", @"Overflow", @"Thanks", @"Report", @"Remix"]) {
         if (YTKACEFeatureEnabled(
                 [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name])) {
             return YES;

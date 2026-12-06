@@ -115,29 +115,33 @@ static void YTKACEStyleQualityButton(UIButton *button) {
     if (objc_getAssociatedObject(button, YTKACEQualityStyledAssociation) == nil) {
         objc_setAssociatedObject(button, YTKACEQualityStyledAssociation, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        button.titleLabel.adjustsFontSizeToFitWidth = NO;
         button.titleLabel.lineBreakMode = NSLineBreakByClipping;
         button.titleLabel.textAlignment = NSTextAlignmentCenter;
-        // fit the text; the row used to squeeze it and cut "1080p+" to "1080"
-        for (NSLayoutConstraint *constraint in button.constraints) {
-            if (constraint.firstItem == button && constraint.firstAttribute == NSLayoutAttributeWidth &&
-                constraint.relation == NSLayoutRelationEqual) constraint.active = NO;
-        }
+        // Keep the square frame every overlay button has. Letting the title
+        // widen the button made the quality chip a long lozenge next to the
+        // 20pt glyphs, and the row's glass stretched around it. The label
+        // shrinks to fit instead of changing the button's size.
+        button.titleLabel.adjustsFontSizeToFitWidth = YES;
+        button.titleLabel.minimumScaleFactor = 0.75;
         NSLayoutConstraint *minimum = [button.widthAnchor constraintGreaterThanOrEqualToConstant:40.0];
         minimum.active = YES;
         objc_setAssociatedObject(button, YTKACEQualityMinWidthAssociation, minimum, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [button setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh
+                                                forAxis:UILayoutConstraintAxisHorizontal];
+        [button setContentHuggingPriority:UILayoutPriorityDefaultHigh
+                                  forAxis:UILayoutConstraintAxisHorizontal];
     }
-    // The row draws its glyphs at 20pt; a 17pt label filled the whole 40pt
-    // button and read as bigger than the icons around it. Keep the text in the
-    // same optical box as a glyph, with digits that do not change width.
-    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:compact ? 9.0 : 12.0
+    // One line of monospaced digits for the standard label ("1080p60"), or
+    // the compact three-line form ("HD / 60 / HDR"). 11pt fits the longest
+    // standard label inside the same 40pt square as the glyphs ("1080p60" is
+    // 39pt at that size); the 40pt width is required by the button, so a
+    // longer localisation scales down rather than stretching the row.
+    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:compact ? 9.0 : 11.0
                                                     weight:UIFontWeightSemibold];
     button.titleLabel.font = font;
     button.titleLabel.numberOfLines = compact ? 3 : 1;
     NSLayoutConstraint *minimum = objc_getAssociatedObject(button, YTKACEQualityMinWidthAssociation);
-    minimum.constant = compact ? 22.0 : 36.0;
+    minimum.constant = 40.0;
 }
 
 static void YTKACESetQualityTitle(UIButton *button, NSString *quality) {

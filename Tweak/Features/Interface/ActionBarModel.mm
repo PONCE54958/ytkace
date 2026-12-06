@@ -1025,7 +1025,8 @@ static NSData *YTKACERewrittenResponse(NSData *data) {
     }
     NSArray *fullscreenOrder = YTKACEPreferenceObject(@"YTKACE.Preference.Fullscreen.Order");
     NSMutableSet *fullscreenHidden = [NSMutableSet set];
-    for (NSString *name in @[@"Like", @"Dislike", @"Save", @"Share", @"Ask", @"Report", @"Remix", @"Thanks"]) {
+    for (NSString *name in @[@"Like", @"Dislike", @"Comments", @"Save", @"Share", @"Ask",
+                             @"Report", @"Remix", @"Thanks"]) {
         if (YTKACEFeatureEnabled([NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name])) {
             [fullscreenHidden addObject:name];
         }
