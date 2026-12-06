@@ -1685,6 +1685,23 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
     [row layoutIfNeeded];
     const CGRect rowFrame = [row convertRect:row.bounds toView:overlay];
 
+    // The controls are fading in or out. YouTube hides the top buttons one by
+    // one during that fade, so rebuilding the surface here would drop them and
+    // shrink the capsule mid-fade. Keep the frame it had while the row was
+    // fully up; only the alpha follows the row. Once the row is fully up the
+    // geometry is measured again below.
+    if (top && glasses.count > 0 &&
+        (row.alpha < 0.95 || !YTKACENativeControlsVisible)) {
+        for (UIVisualEffectView *glass in glasses) {
+            if (glass.superview != overlay) continue;
+            if (glass.layer.animationKeys.count == 0 &&
+                fabs(glass.alpha - row.alpha) > 0.001) {
+                glass.alpha = row.alpha;
+            }
+        }
+        return;
+    }
+
     BOOL any = NO;
     CGRect surface = CGRectZero;
     for (UIView *item in row.arrangedSubviews) {
@@ -1701,7 +1718,12 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
         for (NSString *identifier in YTKACENativeTopIdentifiers().allValues) {
             UIView *native = YTKACEFindIdentified(overlay, identifier, @[], 0);
             if (native == nil || !YTKACEViewShown(native)) continue;
-            const CGRect frame = [native convertRect:native.bounds toView:overlay];
+            CGRect frame = [native convertRect:native.bounds toView:overlay];
+            // YouTube measures its icons by the glyph, while our buttons pad
+            // the glyph by 8pt inside a 40pt button. Without the same padding
+            // the capsule ended flush against the gear and read as though the
+            // row had a margin on the left only.
+            frame = CGRectInset(frame, -8.0, 0.0);
             if (!YTKACEBandFrameFits(frame, rowFrame)) continue;
             surface = any ? CGRectUnion(surface, frame) : frame;
             any = YES;
@@ -1734,6 +1756,17 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
                 [pending removeObjectAtIndex:index];
                 expanded = YES;
                 break;
+            }
+        }
+        // The glyph padding must not push the capsule off the screen.
+        const CGRect safe = overlay.safeAreaLayoutGuide.layoutFrame;
+        if (any && !CGRectIsEmpty(safe)) {
+            const CGFloat minX = CGRectGetMinX(safe);
+            const CGFloat maxX = CGRectGetMaxX(safe);
+            if (CGRectGetMinX(surface) < minX || CGRectGetMaxX(surface) > maxX) {
+                const CGFloat right = MIN(CGRectGetMaxX(surface), maxX);
+                surface.origin.x = MAX(CGRectGetMinX(surface), minX);
+                surface.size.width = MAX(0.0, right - surface.origin.x);
             }
         }
     } else if (bottom) {
@@ -1808,9 +1841,7 @@ static void YTKACEAnimateRowGlass(UIView *row, BOOL visible) {
 // but a layout that moves the top row can leave it hidden while the controls
 // are still up. With Remove Settings off, put it back in that case only.
 static void YTKACERestoreSettingsButton(UIView *overlay) {
-    if (overlay == nil || !YTKACENativeControlsVisible ||
-        overlay.hidden || overlay.alpha < 0.95 ||
-        YTKACEFeatureEnabled(@"YTKACE.Preference.Overlay.MoreButtonHidden")) return;
+    if (overlay == nil || YTKACEFeatureEnabled(@"YTKACE.Preference.Overlay.MoreButtonHidden")) return;
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
     for (NSString *name in @[@"overflowButton", @"settingsButton"]) {
         SEL selector = NSSelectorFromString(name);
@@ -1832,6 +1863,39 @@ static void YTKACERestoreSettingsButton(UIView *overlay) {
             if (!parent.hidden && parent.alpha > 0.95) continue;
             parent.hidden = NO;
             parent.alpha = 1.0;
+        }
+    }
+}
+
+// Same problem with the other buttons of YouTube's top row. The layout editor
+// can reorder them, and YouTube can hide one of their wrappers while the
+// controls are still up; the switch then stays missing even though its player
+// setting is on. Put back only the ones whose Remove toggle is off, and only
+// the hidden flag: a fade in progress must keep running.
+static void YTKACERestoreNativeTopButtons(UIView *overlay) {
+    if (overlay == nil || !YTKACENativeControlsVisible ||
+        overlay.hidden || overlay.alpha < 0.95) return;
+    YTKACERestoreSettingsButton(overlay);
+    // Captions left out on purpose: YouTube hides that button when the video
+    // has no track, and forcing it back would show a dead control.
+    NSDictionary<NSString *, NSString *> *keys = @{
+        @"id.autoplay.toggle.button": @"YTKACE.Preference.Overlay.AutoplayHidden",
+        @"id.mdx.playbackroute.button": @"YTKACE.Preference.Overlay.CastHidden"
+    };
+    for (NSString *identifier in keys) {
+        if (YTKACEFeatureEnabled(keys[identifier])) continue;
+        UIView *button = YTKACEFindIdentified(overlay, identifier, @[], 0);
+        if (button == nil) continue;
+        BOOL hidden = NO;
+        for (UIView *node = button; node != nil && node != overlay; node = node.superview) {
+            hidden = hidden || node.hidden;
+        }
+        if (!hidden) continue;
+        for (UIView *node = button; node != nil && node != overlay; node = node.superview) {
+            if (node.hidden) node.hidden = NO;
+            node.userInteractionEnabled = YES;
+            // Never stomp a fade that is running right now.
+            if (node.alpha < 0.95 && node.layer.animationKeys.count == 0) node.alpha = 1.0;
         }
     }
 }
@@ -1973,8 +2037,9 @@ static void YTKACEControlsOverlayLayout(UIView *receiver, SEL selector) {
     if (OriginalControlsOverlayLayout != NULL) {
         ((void (*)(id, SEL))OriginalControlsOverlayLayout)(receiver, selector);
     }
-    // The gear has to be up before the rows are measured around it.
-    YTKACERestoreSettingsButton(receiver);
+    // YouTube's top buttons have to be up before the rows are measured
+    // around them.
+    YTKACERestoreNativeTopButtons(receiver);
 
     NSDictionary<NSString *, UIStackView *> *stacks = YTKACEZoneStacks(receiver);
     UIStackView *stack = stacks[YTKACEOverlayZoneBelow];
