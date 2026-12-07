@@ -20,6 +20,8 @@ FOUNDATION_EXPORT UIButton *YTKACEOverlayButton(
 // A button's size changed (a new title): lay its row out again so the room
 // made for it in YouTube's bars fits.
 FOUNDATION_EXPORT void YTKACEOverlayButtonResized(UIButton *_Nullable button);
+// YouTube's held-down shrink and dim, for player buttons built outside a row.
+FOUNDATION_EXPORT void YTKACEInstallOverlayPressEffect(UIButton *_Nullable button);
 FOUNDATION_EXPORT void YTKACEFullscreenBarDidLayout(UIView *actions);
 // The buttons placed in the fullscreen ⋯ menu, for the current player.
 FOUNDATION_EXPORT NSArray<UIButton *> *YTKACEOverlayMenuButtons(void);

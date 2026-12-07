@@ -177,6 +177,7 @@ void YTKACERegisterDefaults(void) {
         @"YTKACE.Preference.Glass.Menus": @NO,
         @"YTKACE.Preference.Glass.Notices": @NO,
         @"YTKACE.Preference.Glass.Player": @NO,
+        @"YTKACE.Preference.Glass.PlayerStyle": @0,
         @"YTKACE.Preference.Playback.WiFiQuality": @0,
         @"YTKACE.Preference.Playback.CellularQuality": @0,
         @"YTKACE.Preference.Playback.AirPlayWiFiQuality": @(-1),
@@ -255,6 +256,10 @@ void YTKACERegisterDefaults(void) {
 
 NSInteger YTKACEDownloadPlacement(void) {
     return [YTKACEDefaults() integerForKey:@"YTKACE.Preference.Downloads.Placement"];
+}
+
+NSInteger YTKACEPlayerGlassStyle(void) {
+    return [YTKACEDefaults() integerForKey:@"YTKACE.Preference.Glass.PlayerStyle"] == 1 ? 1 : 0;
 }
 
 BOOL YTKACEDownloadsEnabled(void) {

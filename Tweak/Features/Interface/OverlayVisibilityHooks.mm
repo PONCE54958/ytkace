@@ -1504,8 +1504,7 @@ static NSString *YTKACEFullscreenIdentifierName(NSString *identifier) {
     if ([identifier isEqualToString:@"id.video.share.button"]) return @"Share";
     if ([identifier isEqualToString:@"id.video.comments.button"]) return @"Comments";
     if ([identifier isEqualToString:@"id.video.ask.button"]) return @"Ask";
-    if ([identifier isEqualToString:@"id.video.more.button"] ||
-        [identifier isEqualToString:@"id.player.overflow.button"]) return @"Overflow";
+    if ([identifier isEqualToString:@"id.video.more.button"]) return @"Overflow";
     return nil;
 }
 
@@ -1659,6 +1658,17 @@ static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
 static const void *YTKACEFullscreenNativeHiddenKey =
     &YTKACEFullscreenNativeHiddenKey;
 
+// Hiding the drawn control is not enough: the Elements node behind it keeps
+// its slot in the bar, and the pill's glass then covers that empty space.
+// Collapse that node's own width. Its wrappers are left alone: the bar's own
+// code collapses groups and the pill, and touching them here would undo a
+// "More videos" or "nothing left" collapse on the next visibility pass.
+static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
+    id node = YTKACEFullscreenGet(view, @"keepalive_node");
+    if (node == nil) return;
+    if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
+}
+
 static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
     if (hide) {
         if (!view.hidden) {
@@ -1671,6 +1681,7 @@ static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
         objc_setAssociatedObject(view, YTKACEFullscreenNativeHiddenKey, nil,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    YTKACECollapseFullscreenNativeNode(view, hide);
 }
 
 static void YTKACECollectFullscreenNative(UIView *view,

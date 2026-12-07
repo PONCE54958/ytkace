@@ -9,6 +9,7 @@
 static IMP OriginalFrostedLayout;
 static IMP OriginalFrostedMoveToWindow;
 static const void *YTKACEPlayerGlassAssociation = &YTKACEPlayerGlassAssociation;
+static const void *YTKACEPlayerGlassStyleAssociation = &YTKACEPlayerGlassStyleAssociation;
 
 static BOOL YTKACEInPlayerControls(UIView *view) {
     NSUInteger depth = 0;
@@ -32,27 +33,45 @@ static NSArray<UIView *> *YTKACEFrostedLayers(UIView *frosted) {
 
 static void YTKACEApplyFrostedGlass(UIView *receiver) {
     UIVisualEffectView *glass = objc_getAssociatedObject(receiver, YTKACEPlayerGlassAssociation);
+    const NSInteger style = YTKACEPlayerGlassStyle();
     BOOL enabled = YTKACELiquidGlassAvailable() && YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player");
     BOOL wanted = enabled && YTKACEInPlayerControls(receiver);
     if (!wanted) {
         if (glass != nil) {
             [glass removeFromSuperview];
+            objc_setAssociatedObject(receiver, YTKACEPlayerGlassAssociation, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             for (UIView *layer in YTKACEFrostedLayers(receiver)) layer.alpha = 1.0;
         }
         return;
     }
+    NSNumber *usedStyle = objc_getAssociatedObject(receiver, YTKACEPlayerGlassStyleAssociation);
+    if (glass != nil && usedStyle.integerValue != style) {
+        [glass removeFromSuperview];
+        glass = nil;
+        objc_setAssociatedObject(receiver, YTKACEPlayerGlassAssociation, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     if (glass == nil) {
         Class effectClass = NSClassFromString(@"UIGlassEffect");
         SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+        // 0 is the regular material, 1 is Apple's clear glass. The setting
+        // picks which one the player surfaces use; fall back to regular on a
+        // build that does not have the clear style.
         UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-            ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+            ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
             : [effectClass new];
+        if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+            effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+        }
         if (effect == nil) return;
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         glass.userInteractionEnabled = NO;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         glass.clipsToBounds = YES;
         objc_setAssociatedObject(receiver, YTKACEPlayerGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(receiver, YTKACEPlayerGlassStyleAssociation, @(style),
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     for (UIView *layer in YTKACEFrostedLayers(receiver)) layer.alpha = 0.0;
     if (glass.superview != receiver) [receiver insertSubview:glass atIndex:0];

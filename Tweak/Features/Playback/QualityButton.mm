@@ -108,40 +108,68 @@ static NSString *YTKACECurrentQualityLabel(UIView *overlay) {
 
 @end
 
-static const void *YTKACEQualityMinWidthAssociation = &YTKACEQualityMinWidthAssociation;
+static const void *YTKACEQualityWidthAssociation = &YTKACEQualityWidthAssociation;
+
+// The chip is text, not a glyph: pinning it to a 40pt square clipped the label
+// against the glass and made it read bigger than the icons beside it. Size the
+// button from the title plus 6pt of air on each side (the same optical gap a
+// glyph gets inside its square), and cap it so a long localisation cannot turn
+// the row into one wide pill.
+static CGFloat YTKACEQualityWidth(NSString *title, UIFont *font, BOOL compact) {
+    if (title.length == 0) return 40.0;
+    CGFloat text = 0.0;
+    if (compact) {
+        for (NSString *line in [title componentsSeparatedByString:@"\n"]) {
+            text = MAX(text, [line sizeWithAttributes:@{NSFontAttributeName: font}].width);
+        }
+    } else {
+        text = [title sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    }
+    return ceil(MIN(64.0, MAX(40.0, text + 12.0)));
+}
+
+static void YTKACEApplyQualityWidth(UIButton *button) {
+    NSLayoutConstraint *width = objc_getAssociatedObject(button, YTKACEQualityWidthAssociation);
+    if (width == nil) return;
+    NSString *title = [button titleForState:UIControlStateNormal] ?: @"";
+    const CGFloat value = YTKACEQualityWidth(title, button.titleLabel.font, YTKACEQualityCompact());
+    if (fabs(width.constant - value) < 0.5) return;
+    width.constant = value;
+    YTKACEOverlayButtonResized(button);
+}
 
 static void YTKACEStyleQualityButton(UIButton *button) {
     BOOL compact = YTKACEQualityCompact();
     if (objc_getAssociatedObject(button, YTKACEQualityStyledAssociation) == nil) {
         objc_setAssociatedObject(button, YTKACEQualityStyledAssociation, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        button.titleLabel.lineBreakMode = NSLineBreakByClipping;
-        button.titleLabel.textAlignment = NSTextAlignmentCenter;
-        // Keep the square frame every overlay button has. Letting the title
-        // widen the button made the quality chip a long lozenge next to the
-        // 20pt glyphs, and the row's glass stretched around it. The label
-        // shrinks to fit instead of changing the button's size.
-        button.titleLabel.adjustsFontSizeToFitWidth = YES;
-        button.titleLabel.minimumScaleFactor = 0.75;
-        NSLayoutConstraint *minimum = [button.widthAnchor constraintGreaterThanOrEqualToConstant:40.0];
-        minimum.active = YES;
-        objc_setAssociatedObject(button, YTKACEQualityMinWidthAssociation, minimum, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [button setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh
+        [button setContentCompressionResistancePriority:UILayoutPriorityRequired
                                                 forAxis:UILayoutConstraintAxisHorizontal];
-        [button setContentHuggingPriority:UILayoutPriorityDefaultHigh
+        [button setContentHuggingPriority:UILayoutPriorityRequired
                                   forAxis:UILayoutConstraintAxisHorizontal];
+        // Replace the overlay's fixed 40pt width with one that follows the
+        // title. A width constraint rather than content insets keeps the label
+        // away from the capsule edge without the deprecated button insets.
+        for (NSLayoutConstraint *constraint in button.constraints) {
+            if (constraint.firstItem == button && constraint.firstAttribute == NSLayoutAttributeWidth &&
+                constraint.relation == NSLayoutRelationEqual) constraint.active = NO;
+        }
+        NSLayoutConstraint *width = [button.widthAnchor constraintEqualToConstant:40.0];
+        width.active = YES;
+        objc_setAssociatedObject(button, YTKACEQualityWidthAssociation, width,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // One line of monospaced digits for the standard label ("1080p60"), or
-    // the compact three-line form ("HD / 60 / HDR"). 11pt fits the longest
-    // standard label inside the same 40pt square as the glyphs ("1080p60" is
-    // 39pt at that size); the 40pt width is required by the button, so a
-    // longer localisation scales down rather than stretching the row.
+    // 11pt keeps the digits inside the same optical box as the 20pt glyphs;
+    // the compact form stacks resolution, frame rate and HDR in three lines.
     UIFont *font = [UIFont monospacedDigitSystemFontOfSize:compact ? 9.0 : 11.0
                                                     weight:UIFontWeightSemibold];
     button.titleLabel.font = font;
     button.titleLabel.numberOfLines = compact ? 3 : 1;
-    NSLayoutConstraint *minimum = objc_getAssociatedObject(button, YTKACEQualityMinWidthAssociation);
-    minimum.constant = 40.0;
+    button.titleLabel.lineBreakMode = NSLineBreakByClipping;
+    button.titleLabel.textAlignment = NSTextAlignmentCenter;
+    button.titleLabel.adjustsFontSizeToFitWidth = YES;
+    button.titleLabel.minimumScaleFactor = 0.85;
+    YTKACEApplyQualityWidth(button);
 }
 
 static void YTKACESetQualityTitle(UIButton *button, NSString *quality) {
@@ -152,6 +180,7 @@ static void YTKACESetQualityTitle(UIButton *button, NSString *quality) {
                   withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21.0
                                                                                     weight:UIImageSymbolWeightMedium]]
             forState:UIControlStateNormal];
+    YTKACEApplyQualityWidth(button);
     YTKACEOverlayButtonResized(button);
 }
 

@@ -1463,6 +1463,7 @@ static BOOL YTKACECanForceOrientation(void) {
              forState:UIControlStateNormal];
     button.tintColor = UIColor.whiteColor;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    YTKACEInstallOverlayPressEffect(button);
     return button;
 }
 
@@ -1470,9 +1471,13 @@ static BOOL YTKACECanForceOrientation(void) {
     if (!YTKACELiquidGlassAvailable() || !YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player")) return;
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+    const NSInteger style = YTKACEPlayerGlassStyle();
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 1)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];
+    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
     if (effect == nil) return;
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;

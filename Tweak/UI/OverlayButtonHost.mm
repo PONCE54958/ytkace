@@ -38,6 +38,7 @@ static NSString *YTKACECurrentOverlayGroup;
 static NSMutableArray<NSDictionary *> *YTKACEOverlayConfigurators;
 static BOOL YTKACENativeControlsVisible = YES;
 static const void *YTKACEOverlayRowGlassAssociation = &YTKACEOverlayRowGlassAssociation;
+static const void *YTKACERowGlassStyleAssociation = &YTKACERowGlassStyleAssociation;
 static void YTKACEAnimateRowGlass(UIView *row, BOOL visible);
 static void YTKACEPlayerBarSetAlpha(UIView *receiver, SEL selector, CGFloat alpha);
 static void YTKACEPlayerBarSetHidden(UIView *receiver, SEL selector, BOOL hidden);
@@ -804,11 +805,15 @@ static void YTKACEStackGroups(UIStackView *stack, NSMutableArray<NSString *> *na
     for (UIView *view in stack.arrangedSubviews) {
         if (view.hidden) continue;
         NSString *group = objc_getAssociatedObject(view, YTKACEOverlayGroupAssociation) ?: @"";
-        // A text button (speed) changes width with its title; measure the
-        // laid-out button, not a size cached before the title changed.
+        // A text button (quality, speed) changes width with its title; measure
+        // the laid-out button, not a size cached before the title changed.
         [view setNeedsLayout];
         [view layoutIfNeeded];
-        const CGFloat width = YTKACEOverlayButtonWidth(view);
+        // The row can squeeze a button; a text one's own width is its title's.
+        // This is the same measurement the row used before the quality chip
+        // was pinned square, so icon rows keep their previous spacing.
+        const CGFloat width = ceil(MAX([view systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width,
+                                       view.intrinsicContentSize.width));
         if (current != nil && [group isEqualToString:current]) {
             widths[widths.count - 1] = @(widths.lastObject.doubleValue + stack.spacing + width);
             lastViews[lastViews.count - 1] = view;
@@ -1429,10 +1434,15 @@ static void YTKACEAnimateOverlayPress(UIButton *button, BOOL pressed) {
 }
 
 - (void)buttonTouched:(UIButton *)button {
+    // Animate first: the layout below rebuilds the row and its reuse path may
+    // restore the button, which would cancel a press that started later.
+    YTKACEAnimateOverlayPress(button, YES);
     UIView *owner = objc_getAssociatedObject(button.superview, YTKACEOverlayOwnerAssociation);
     if (owner == nil) return;
     [owner setNeedsLayout];
     [owner layoutIfNeeded];
+    // If the layout pass restored the button, put the press back on.
+    if (button.isTracking) YTKACEAnimateOverlayPress(button, YES);
     // Like YouTube's own buttons: using one keeps the controls up.
     Class controllerClass = NSClassFromString(@"YTMainAppVideoPlayerOverlayViewController");
     SEL reset = NSSelectorFromString(@"resetAutoHideTimer");
@@ -1533,9 +1543,13 @@ static UIVisualEffectView *YTKACENewRowGlass(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     if (effectClass == Nil) return nil;
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+    const NSInteger style = YTKACEPlayerGlassStyle();
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];
+    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
     if (effect == nil) return nil;
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
@@ -1544,6 +1558,8 @@ static UIVisualEffectView *YTKACENewRowGlass(void) {
     glass.accessibilityElementsHidden = YES;
     // Marked so the native-glass sweep never fades our own capsule.
     objc_setAssociatedObject(glass, YTKACEOverlayGlassAssociation, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(glass, YTKACERowGlassStyleAssociation, @(style),
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return glass;
 }
@@ -1851,7 +1867,14 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
     // Reuse the capsule instead of rebuilding it on every layout pass: a new
     // glass view would jump straight to the row's model alpha and skip the
     // fade the buttons are running, so it appeared and vanished on its own.
+    const NSInteger style = YTKACEPlayerGlassStyle();
     UIVisualEffectView *glass = glasses.firstObject;
+    if (glass != nil &&
+        [objc_getAssociatedObject(glass, YTKACERowGlassStyleAssociation) integerValue] != style) {
+        for (UIVisualEffectView *old in glasses) [old removeFromSuperview];
+        [glasses removeAllObjects];
+        glass = nil;
+    }
     if (glass == nil) {
         glass = YTKACENewRowGlass();
         if (glass == nil) return;
@@ -2023,7 +2046,7 @@ static UIView *YTKACEControlsHitTest(UIView *receiver, SEL selector, CGPoint poi
 
 // Every one of our buttons gets the same held-down feedback, including the
 // ones reused after a row changed.
-static void YTKACEInstallOverlayPressEffect(UIButton *button) {
+void YTKACEInstallOverlayPressEffect(UIButton *button) {
     if (button == nil ||
         objc_getAssociatedObject(button, YTKACEOverlayPressAssociation) != nil) return;
     objc_setAssociatedObject(button, YTKACEOverlayPressAssociation, @YES,
@@ -2060,11 +2083,16 @@ UIButton *YTKACEOverlayButton(UIStackView *stack,
                                          OBJC_ASSOCIATION_COPY_NONATOMIC);
             }
             // A button reused after its row was rebuilt may still be mid-press
-            // if the row went away before the touch ended.
-            [view.layer removeAllAnimations];
-            view.transform = CGAffineTransformIdentity;
-            view.alpha = 1.0;
-            YTKACEInstallOverlayPressEffect((UIButton *)view);
+            // if the row went away before the touch ended. Never reset it while
+            // a finger is down or the press feedback never shows.
+            UIButton *button = (UIButton *)view;
+            if (!button.isTracking &&
+                (button.state & UIControlStateHighlighted) == 0) {
+                [view.layer removeAllAnimations];
+                view.transform = CGAffineTransformIdentity;
+                view.alpha = 1.0;
+            }
+            YTKACEInstallOverlayPressEffect(button);
             return (UIButton *)view;
         }
     }
