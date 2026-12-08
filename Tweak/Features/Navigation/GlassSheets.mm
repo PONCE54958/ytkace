@@ -95,9 +95,14 @@ static void YTKACEClearSheetBackgrounds(UIView *view, UIView *sheet, UIView *gla
 static UIVisualEffect *YTKACESheetGlassEffect(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    return [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+    const NSInteger style = YTKACEPlayerGlassStyle();
+    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];
+    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
+    return effect;
 }
 
 static void YTKACEClearShadows(UIView *view, UIView *stop) {

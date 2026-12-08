@@ -49,6 +49,13 @@ Rootless and roothide packages are both published. The repository page also has 
 
 **Sideloaded.** Download the IPA for your iOS version from the [latest release](https://github.com/itzzace/ytkace/releases/latest) and install it with TrollStore, AltStore, SideStore or LiveContainer.
 
+**SideStore / AltStore source (this fork).** Add this source URL in SideStore/AltStore:
+
+```
+https://raw.githubusercontent.com/PONCE54958/ytkace/main/altstore-source.json
+```
+
+
 **Open in YTKACE.** Sideloaded IPAs include a Safari extension that opens YouTube links in the app. Go to Settings → Apps → Safari → Extensions → Open in YTKACE (Settings → Safari on older iOS versions). Turn it on, set YouTube website access to **Allow**, then reload any open YouTube tabs.
 
 ## Build

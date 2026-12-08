@@ -1854,9 +1854,13 @@ static NSHashTable<UIView *> *YTKACEPivotFadedViews(UIView *bar) {
 static UIVisualEffect *YTKACEMakeGlassEffect(BOOL interactive) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+    const NSInteger style = YTKACEPlayerGlassStyle();
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, interactive ? 1 : 0)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];
+    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
     SEL interactiveSelector = NSSelectorFromString(@"setInteractive:");
     if (interactive && [effect respondsToSelector:interactiveSelector]) {
         ((void (*)(id, SEL, BOOL))objc_msgSend)(effect, interactiveSelector, YES);

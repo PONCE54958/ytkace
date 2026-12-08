@@ -44,9 +44,13 @@ static UIVisualEffectView *YTKACEChromeGlass(UIView *owner, const void *key) {
     if (glass != nil) return glass;
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+    const NSInteger style = YTKACEPlayerGlassStyle();
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];
+    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
     glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     glass.backgroundColor = UIColor.clearColor;
@@ -204,9 +208,13 @@ UIView *YTKACEMakeSettingsGlass(void) {
     if (!YTKACELiquidGlassAvailable() || !YTKACETabBarOwnGlass()) return nil;
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+    const NSInteger style = YTKACEPlayerGlassStyle();
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];
+    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     glass.clipsToBounds = YES;

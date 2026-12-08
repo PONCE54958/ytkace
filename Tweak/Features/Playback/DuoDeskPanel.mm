@@ -233,8 +233,11 @@ static UIVisualEffectView *YTKACEPanelGlass(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     if (![effectClass respondsToSelector:styleSelector]) return nil;
-    // UIGlassEffectStyleClear.
-    UIVisualEffect *effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 1);
+    const NSInteger style = YTKACEPlayerGlassStyle();
+    UIVisualEffect *effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style);
+    if (effect == nil && style != 0) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
     if (effect == nil) return nil;
     [effect setValue:@YES forKey:@"interactive"];
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];

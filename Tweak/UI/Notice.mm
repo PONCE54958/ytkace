@@ -19,9 +19,13 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     if (glass == nil) {
         Class effectClass = NSClassFromString(@"UIGlassEffect");
         SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+        const NSInteger style = YTKACEPlayerGlassStyle();
         UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-            ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+            ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
             : [effectClass new];
+        if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+            effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+        }
         if (effect == nil) return NO;
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         glass.userInteractionEnabled = NO;
