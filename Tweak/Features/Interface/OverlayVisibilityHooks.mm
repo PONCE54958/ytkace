@@ -1236,35 +1236,67 @@ static void YTKACEFullscreenRelayout(id node) {
     }
 }
 
+static void YTKACEFullscreenSetDimension(id style, NSString *name, YTKACEDimension value) {
+    SEL setter = NSSelectorFromString([NSString stringWithFormat:@"set%@%@:",
+        [name substringToIndex:1].uppercaseString, [name substringFromIndex:1]]);
+    if ([style respondsToSelector:setter]) {
+        ((void (*)(id, SEL, YTKACEDimension))objc_msgSend)(style, setter, value);
+    }
+}
+
+static YTKACEDimension YTKACEFullscreenGetDimension(id style, NSString *name) {
+    SEL getter = NSSelectorFromString(name);
+    YTKACEDimension value = {0, 0};
+    if ([style respondsToSelector:getter]) {
+        value = ((YTKACEDimension (*)(id, SEL))objc_msgSend)(style, getter);
+    }
+    return value;
+}
+
 static BOOL YTKACEFullscreenCollapse(id node, BOOL collapse) {
     if (node == nil) return NO;
     if ([objc_getAssociatedObject(node, YTKACEFullscreenCollapsedKey) boolValue] == collapse) return NO;
     id style = YTKACEFullscreenGet(node, @"style");
-    NSArray<NSString *> *names = @[@"width", @"minWidth", @"maxWidth"];
+    // Width collapses the node; margins/padding can still leave a visible gap in
+    // the pill (notably the trailing "..." / overflow button's wrapper slot).
+    NSArray<NSString *> *names = @[@"width", @"minWidth", @"maxWidth",
+                                   @"marginLeft", @"marginRight", @"marginStart", @"marginEnd",
+                                   @"marginHorizontal", @"paddingLeft", @"paddingRight",
+                                   @"paddingStart", @"paddingEnd", @"paddingHorizontal"];
     if (collapse) {
+        // If a layout gap was applied to margins, restore the original margin
+        // baseline before snapshotting/zeroing so inflated gap margins can't leak.
+        NSValue *marginSaved = objc_getAssociatedObject(node, YTKACEFullscreenMarginKey);
+        SEL marginGetter = NSSelectorFromString(@"margin");
+        SEL marginSetter = NSSelectorFromString(@"setMargin:");
+        if (marginSaved != nil && [style respondsToSelector:marginGetter] && [style respondsToSelector:marginSetter]) {
+            YTKACEEdgeInsets margin;
+            [marginSaved getValue:&margin];
+            ((void (*)(id, SEL, YTKACEEdgeInsets))objc_msgSend)(style, marginSetter, margin);
+        }
+        objc_setAssociatedObject(node, YTKACEFullscreenGapKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(node, YTKACEFullscreenMarginKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
         NSMutableArray *saved = [NSMutableArray array];
         for (NSString *name in names) {
-            SEL getter = NSSelectorFromString(name);
-            YTKACEDimension value = {0, 0};
-            if ([style respondsToSelector:getter]) {
-                value = ((YTKACEDimension (*)(id, SEL))objc_msgSend)(style, getter);
-            }
+            YTKACEDimension value = YTKACEFullscreenGetDimension(style, name);
             [saved addObject:[NSValue valueWithBytes:&value objCType:@encode(YTKACEDimension)]];
         }
         objc_setAssociatedObject(node, YTKACEFullscreenWidthsKey, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSArray<NSValue *> *saved = objc_getAssociatedObject(node, YTKACEFullscreenWidthsKey);
     for (NSUInteger index = 0; index < names.count; index++) {
-        NSString *name = names[index];
-        SEL setter = NSSelectorFromString([NSString stringWithFormat:@"set%@%@:",
-            [name substringToIndex:1].uppercaseString, [name substringFromIndex:1]]);
-        if (![style respondsToSelector:setter]) continue;
-        YTKACEDimension value = {1, 0};
+        YTKACEDimension value = {1, 0}; // point, 0
         if (!collapse) {
             value = (YTKACEDimension){0, 0};
             if (index < saved.count) [saved[index] getValue:&value];
         }
-        ((void (*)(id, SEL, YTKACEDimension))objc_msgSend)(style, setter, value);
+        YTKACEFullscreenSetDimension(style, names[index], value);
+    }
+    if (!collapse) {
+        // Recompute gap for the current layout position on next order pass.
+        objc_setAssociatedObject(node, YTKACEFullscreenGapKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(node, YTKACEFullscreenMarginKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     SEL hidden = NSSelectorFromString(@"setHidden:");
     if ([node respondsToSelector:hidden]) ((void (*)(id, SEL, BOOL))objc_msgSend)(node, hidden, collapse);
@@ -1372,6 +1404,13 @@ BOOL YTKACEFullscreenGroupFrame(NSString *group, UIView *view, CGRect *frame) {
 // Adds our gap to the margin YouTube gave the button. Yoga uses start/end
 // over left/right when they're set. Returns YES when it changed.
 static BOOL YTKACESetSlotGap(id slot, CGFloat before, CGFloat after) {
+    // Collapsed/hidden slots must not regain margins: that leaves an empty
+    // glass gap (e.g. when Overflow/⋯ is hidden). Clear the applied record so
+    // uncollapse can reapply the right gap after margins are restored.
+    if ([objc_getAssociatedObject(slot, YTKACEFullscreenCollapsedKey) boolValue]) {
+        objc_setAssociatedObject(slot, YTKACEFullscreenGapKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return NO;
+    }
     NSValue *applied = objc_getAssociatedObject(slot, YTKACEFullscreenGapKey);
     if (CGSizeEqualToSize(applied != nil ? applied.CGSizeValue : CGSizeZero, CGSizeMake(before, after))) return NO;
     id style = YTKACEFullscreenGet(slot, @"style");
@@ -1440,6 +1479,10 @@ static BOOL YTKACEOrderFullscreenPill(id pill, NSArray *slots, NSArray<NSString 
             run += widths[item].doubleValue;
             continue;
         }
+        if ([objc_getAssociatedObject(item, YTKACEFullscreenCollapsedKey) boolValue]) {
+            // Hidden slot: never anchor gaps to it.
+            continue;
+        }
         for (NSDictionary *entry in pending) {
             anchors[entry[@"id"]] = @{@"slot": item, @"offset": entry[@"offset"], @"width": widths[entry[@"id"]],
                                       @"gap": @(run), @"after": @NO};
@@ -1458,8 +1501,10 @@ static BOOL YTKACEOrderFullscreenPill(id pill, NSArray *slots, NSArray<NSString 
     }
     BOOL changed = NO;
     for (id slot in slots) {
-        changed |= YTKACESetSlotGap(slot, [[before objectForKey:slot] doubleValue],
-                                    slot == last && pending.count != 0 ? run : 0.0);
+        BOOL collapsed = [objc_getAssociatedObject(slot, YTKACEFullscreenCollapsedKey) boolValue];
+        CGFloat beforeGap = collapsed ? 0.0 : [[before objectForKey:slot] doubleValue];
+        CGFloat afterGap = (!collapsed && slot == last && pending.count != 0) ? run : 0.0;
+        changed |= YTKACESetSlotGap(slot, beforeGap, afterGap);
     }
     YTKACEFullscreenAnchors = anchors;
 

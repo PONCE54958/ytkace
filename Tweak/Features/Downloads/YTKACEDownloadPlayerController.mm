@@ -2117,6 +2117,8 @@ static BOOL YTKACECanForceOrientation(void) {
     UIButton *minimize = [self buttonWithIcon:@[@"youtube_outline_experimental/chevron_down_24pt",
                                                 @"yt_outline_chevron_down_24pt"]
                                        symbol:@"chevron.down" action:@selector(minimizePlayer)];
+    YTKACEInstallOverlayPressEffect(minimize);
+    [self addGlassToButton:minimize side:44.0];
     self.titleLabel = [UILabel new];
     self.titleLabel.textColor = UIColor.whiteColor;
     self.titleLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
@@ -2177,6 +2179,8 @@ static BOOL YTKACECanForceOrientation(void) {
     [self addGlassToButton:previous side:48.0];
     [self addGlassToButton:self.playButton side:64.0];
     [self addGlassToButton:next side:48.0];
+    // Top-bar minimize button: same glass treatment/proportions as player controls.
+    // (already applied at creation)
     UIStackView *center = [[UIStackView alloc] initWithArrangedSubviews:@[
         previous, self.playButton, next
     ]];
@@ -3094,6 +3098,10 @@ static BOOL YTKACECanForceOrientation(void) {
     dispatch_block_t handler = self.minimizeHandler;
     self.minimizing = YES;
     [self dismissViewControllerAnimated:YES completion:handler];
+}
+
+@end
+nimated:YES completion:handler];
 }
 
 @end
