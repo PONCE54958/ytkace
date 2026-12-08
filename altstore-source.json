@@ -36,7 +36,7 @@
                     "date": "2026-12-08",
                     "localizedDescription": "Ajustes de filas del reproductor (espaciado normal/fullscreen), corrección de hueco de vidrio al ocultar ⋯ en fullscreen, ajuste de ancho del chip de calidad/velocidad, opción de estilo de vidrio aplicada a todas las superficies Liquid Glass, y fixes upstream integrados.",
                     "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-                    "size": 143550992,
+                    "size": 143679665,
                     "minOSVersion": "17.0"
                 }
             ]
