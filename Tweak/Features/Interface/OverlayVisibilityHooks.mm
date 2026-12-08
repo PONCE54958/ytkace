@@ -1220,6 +1220,8 @@ static void YTKACEApplyHidden(UIView *view, NSString *key) {
 typedef struct { NSInteger unit; CGFloat value; } YTKACEDimension;
 static const void *YTKACEFullscreenCollapsedKey = &YTKACEFullscreenCollapsedKey;
 static const void *YTKACEFullscreenWidthsKey = &YTKACEFullscreenWidthsKey;
+static const void *YTKACEFullscreenMarginKey = &YTKACEFullscreenMarginKey;
+static const void *YTKACEFullscreenGapKey = &YTKACEFullscreenGapKey;
 
 static id YTKACEFullscreenGet(id object, NSString *name) {
     SEL selector = NSSelectorFromString(name);
@@ -1347,8 +1349,6 @@ typedef struct {
     YTKACEDimension top, left, bottom, right, start, end, horizontal, vertical, all;
 } YTKACEEdgeInsets;
 
-static const void *YTKACEFullscreenMarginKey = &YTKACEFullscreenMarginKey;
-static const void *YTKACEFullscreenGapKey = &YTKACEFullscreenGapKey;
 static __weak id YTKACEFullscreenLivePill;
 // group id -> {slot, offset, width, gap, after}
 static NSDictionary<NSString *, NSDictionary *> *YTKACEFullscreenAnchors;
