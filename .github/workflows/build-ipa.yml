@@ -4,14 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       ipa_url:
-        description: YouTube IPA URL (iOS 16 base, 21.33.6)
-        required: true
-        default: "https://www.dropbox.com/scl/fi/1m7rq3lpkg3mfsone2299/com.google.ios.youtube-21.33.6-eeveedecrypter.ipa?rlkey=b2nsvre89881puprynwkfau8q&st=4fkh7ry8&dl=1"
-        type: string
-      ipa_url_ios17:
-        description: Second YouTube IPA URL (iOS 17+ base, 21.47.6). Leave empty to build one IPA.
+        description: Fallback decrypted YouTube IPA URL (used only if App Store secrets are not configured)
         required: false
-        default: "https://www.dropbox.com/scl/fi/0pa15ymo1crqoh37ua14v/com.google.ios.youtube-21.47.6-eeveedecrypter.ipa?rlkey=q66okvz57iox2harvkra17cij&st=kj9fensp&dl=1"
+        default: "https://www.dropbox.com/scl/fi/mvv5x6ubhqqmt9tc4ganz/com.google.ios.youtube-21.49.5-eeveedecrypter.ipa?rlkey=3vz1ubmuli9v8hagrp7qvxnfl&st=h5msp7i0&dl=1"
         type: string
 
 permissions:
@@ -21,35 +16,9 @@ jobs:
   build:
     uses: ./.github/workflows/build-deb.yml
 
-  plan:
-    runs-on: ubuntu-latest
-    outputs:
-      targets: ${{ steps.targets.outputs.targets }}
-    steps:
-      - name: Collect IPA bases
-        id: targets
-        env:
-          IPA_URL: ${{ inputs.ipa_url }}
-          IPA_URL_IOS17: ${{ inputs.ipa_url_ios17 }}
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          import os
-
-          targets = [{"label": "ios16", "url": os.environ["IPA_URL"]}]
-          second = os.environ.get("IPA_URL_IOS17", "").strip()
-          if second:
-              targets.append({"label": "ios17", "url": second})
-          print("targets=" + json.dumps(targets))
-          PY
-
   package:
-    needs: [build, plan]
+    needs: [build]
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.plan.outputs.targets) }}
     steps:
       - uses: actions/checkout@v6
 
@@ -63,21 +32,74 @@ jobs:
       - name: Setup
         run: brew install ldid dpkg
 
-      - name: YouTube
+      - name: YouTube (latest via ipatool)
         env:
-          IPA_URL: ${{ matrix.target.url }}
           GH_TOKEN: ${{ github.token }}
+          # Optional repo secrets for App Store auth (majd/ipatool). If absent,
+          # falls back to ipa_url input.
+          APPSTORE_APPLE_ID: ${{ secrets.APPSTORE_APPLE_ID }}
+          APPSTORE_PASSWORD: ${{ secrets.APPSTORE_PASSWORD }}
+          APPSTORE_2FA_CODE: ${{ secrets.APPSTORE_2FA_CODE }}
+          APPSTORE_KEYCHAIN_PASSPHRASE: ${{ secrets.APPSTORE_KEYCHAIN_PASSPHRASE }}
+          IPA_URL_FALLBACK: ${{ inputs.ipa_url }}
         run: |
-          if [[ "$IPA_URL" == "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/"* ]]; then
-            curl --fail --location \
-              --header "Accept: application/octet-stream" \
-              --header "Authorization: Bearer $GH_TOKEN" \
-              "$IPA_URL" --output YouTube.ipa
+          set -euo pipefail
+          download_fallback() {
+            local url="$IPA_URL_FALLBACK"
+            if [[ "$url" == "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/"* ]]; then
+              curl --fail --location \
+                --header "Accept: application/octet-stream" \
+                --header "Authorization: Bearer $GH_TOKEN" \
+                "$url" --output YouTube.ipa
+            else
+              curl --fail --location "$url" --output YouTube.ipa
+            fi
+          }
+
+          fetched=0
+          if [[ -n "${APPSTORE_APPLE_ID:-}" && -n "${APPSTORE_PASSWORD:-}" ]]; then
+            echo "Installing latest ipatool (majd/ipatool)..."
+            IPATOOL_VERSION="$(curl -fsSL https://api.github.com/repos/majd/ipatool/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+            IPATOOL_ARCHIVE="ipatool-${IPATOOL_VERSION}-macos-universal.tar.gz"
+            curl -fL "https://github.com/majd/ipatool/releases/download/${IPATOOL_VERSION}/${IPATOOL_ARCHIVE}" -o /tmp/ipatool.tgz
+            tar -xzf /tmp/ipatool.tgz -C /tmp
+            IPATOOL_BIN="$(find /tmp -type f -name ipatool -perm -0555 | head -n 1)"
+            if [[ -z "$IPATOOL_BIN" ]]; then
+              echo "ipatool binary not found after extract"; exit 1
+            fi
+            chmod +x "$IPATOOL_BIN" || true
+            "$IPATOOL_BIN" --version || true
+
+            echo "Authenticating with App Store via ipatool..."
+            auth_args=(auth login --email "$APPSTORE_APPLE_ID" --password "$APPSTORE_PASSWORD" --non-interactive)
+            if [[ -n "${APPSTORE_2FA_CODE:-}" ]]; then auth_args+=(--auth-code "$APPSTORE_2FA_CODE"); fi
+            if [[ -n "${APPSTORE_KEYCHAIN_PASSPHRASE:-}" ]]; then
+              "$IPATOOL_BIN" --non-interactive --keychain-passphrase "$APPSTORE_KEYCHAIN_PASSPHRASE" "${auth_args[@]}"
+              DL_PREFIX=("$IPATOOL_BIN" --non-interactive --keychain-passphrase "$APPSTORE_KEYCHAIN_PASSPHRASE")
+            else
+              "$IPATOOL_BIN" --non-interactive "${auth_args[@]}"
+              DL_PREFIX=("$IPATOOL_BIN" --non-interactive)
+            fi
+
+            BUNDLE_ID="com.google.ios.youtube"
+            echo "Downloading latest YouTube via ipatool..."
+            if "${DL_PREFIX[@]}" download --bundle-identifier "$BUNDLE_ID" --purchase --output /tmp/YouTube-latest.ipa; then
+              mv /tmp/YouTube-latest.ipa YouTube.ipa
+              fetched=1
+            else
+              echo "ipatool download failed; falling back to direct URL."
+            fi
           else
-            curl --fail --location "$IPA_URL" --output YouTube.ipa
+            echo "No App Store secrets configured; using direct IPA URL fallback."
           fi
+
+          if [[ "$fetched" != "1" ]]; then
+            download_fallback
+          fi
+
           file_type=$(file --mime-type -b YouTube.ipa)
           if [[ "$file_type" != "application/x-ios-app" && "$file_type" != "application/zip" ]]; then
+            echo "Unexpected file type: $file_type"
             exit 1
           fi
 
@@ -98,11 +120,7 @@ jobs:
               print(plistlib.loads(archive.read(info))['CFBundleShortVersionString'])
           PY
           )"
-          if [ "${{ matrix.target.label }}" = "ios16" ]; then
-            output="YTKACE_${tweak_version}_YouTube_iOS16_${youtube_version}.ipa"
-          else
-            output="YTKACE_${tweak_version}_YouTube_${youtube_version}.ipa"
-          fi
+          output="YTKACE_${tweak_version}_YouTube_${youtube_version}.ipa"
           # Open in YTKACE Safari extension, off until turned on in Settings.
           bash Scripts/build-safari-extension.sh safari-extension iphoneos
           SAFARI_EXTENSION_APPEX=safari-extension/OpenInYTKACE.appex \
@@ -113,6 +131,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: YTKACE-IPA-${{ matrix.target.label }}
+          name: YTKACE-IPA
           path: ${{ steps.inject.outputs.ipa }}
           if-no-files-found: error
