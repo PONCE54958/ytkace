@@ -3101,7 +3101,3 @@ static BOOL YTKACECanForceOrientation(void) {
 }
 
 @end
-nimated:YES completion:handler];
-}
-
-@end
