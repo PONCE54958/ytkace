@@ -1657,15 +1657,45 @@ static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
 
 static const void *YTKACEFullscreenNativeHiddenKey =
     &YTKACEFullscreenNativeHiddenKey;
+static const void *YTKACEFullscreenNativeSlotsKey =
+    &YTKACEFullscreenNativeSlotsKey;
 
 // Hiding the drawn control is not enough: the Elements node behind it keeps
 // its slot in the bar, and the pill's glass then covers that empty space.
 // Collapse that node's own width. Its wrappers are left alone: the bar's own
 // code collapses groups and the pill, and touching them here would undo a
 // "More videos" or "nothing left" collapse on the next visibility pass.
+// The one exception is the slot that wraps this button alone: its margin is
+// what keeps the gap open when the button is gone.
 static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     id node = YTKACEFullscreenGet(view, @"keepalive_node");
     if (node == nil) return;
+    if (hide) {
+        id parent = YTKACEFullscreenGet(node, @"supernode");
+        NSArray *children = YTKACEFullscreenChildren(parent);
+        if (parent != nil && parent != YTKACEFullscreenLivePill &&
+            !YTKACEFullscreenIsPill(parent) &&
+            children.count == 1 && children.firstObject == node) {
+            NSMutableArray *slots =
+                objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
+            if (slots == nil) {
+                slots = [NSMutableArray array];
+                objc_setAssociatedObject(view, YTKACEFullscreenNativeSlotsKey, slots,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            if (![slots containsObject:parent]) {
+                [slots addObject:parent];
+                if (YTKACEFullscreenCollapse(parent, YES)) YTKACEFullscreenRelayout(parent);
+            }
+        }
+    } else {
+        NSMutableArray *slots =
+            objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
+        for (id slot in slots) {
+            if (YTKACEFullscreenCollapse(slot, NO)) YTKACEFullscreenRelayout(slot);
+        }
+        [slots removeAllObjects];
+    }
     if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
 }
 

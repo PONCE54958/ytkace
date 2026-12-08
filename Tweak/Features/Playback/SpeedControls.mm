@@ -939,7 +939,11 @@ void YTKACEInstallSpeedHooks(void) {
                 constraint.active = NO;
             }
         }
-        [value.widthAnchor constraintGreaterThanOrEqualToConstant:52.0].active = YES;
+        // Fit the rate text (1x…5x) without the old 52pt floor that left a wide
+        // empty gap next to the quality chip.
+        [value.widthAnchor constraintGreaterThanOrEqualToConstant:40.0].active = YES;
+        [value setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [value setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         value.titleLabel.adjustsFontSizeToFitWidth = NO;
         value.titleLabel.lineBreakMode = NSLineBreakByClipping;
         [value sizeToFit];

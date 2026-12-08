@@ -34,6 +34,7 @@ static const void *YTKACEOverlayPressAssociation = &YTKACEOverlayPressAssociatio
 static const void *YTKACEOverlayAnchorAssociation = &YTKACEOverlayAnchorAssociation;
 static const void *YTKACEOverlayOwnerAssociation = &YTKACEOverlayOwnerAssociation;
 static const void *YTKACEOverlayRetryAssociation = &YTKACEOverlayRetryAssociation;
+static const void *YTKACEOverlayBelowTopAssociation = &YTKACEOverlayBelowTopAssociation;
 static NSString *YTKACECurrentOverlayGroup;
 static NSMutableArray<NSDictionary *> *YTKACEOverlayConfigurators;
 static BOOL YTKACENativeControlsVisible = YES;
@@ -338,13 +339,17 @@ static UIStackView *YTKACEStackForOverlay(UIView *overlay) {
     NSLayoutConstraint *trailing =
         [stack.trailingAnchor constraintEqualToAnchor:overlay.safeAreaLayoutGuide.trailingAnchor
                                              constant:-10.0];
+    NSLayoutConstraint *top =
+        [stack.topAnchor constraintEqualToAnchor:overlay.safeAreaLayoutGuide.topAnchor constant:50.0];
     [NSLayoutConstraint activateConstraints:@[
         trailing,
-        [stack.topAnchor constraintEqualToAnchor:overlay.safeAreaLayoutGuide.topAnchor constant:50.0],
+        top,
         [stack.heightAnchor constraintEqualToConstant:40.0]
     ]];
     objc_setAssociatedObject(overlay, YTKACEOverlayTrailingAssociation,
                              trailing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(stack, YTKACEOverlayBelowTopAssociation,
+                             top, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(overlay,
                              YTKACEOverlayStackAssociation,
                              stack,
@@ -1188,6 +1193,58 @@ static void YTKACEClipTitle(UIView *overlay, BOOL changed) {
         }
         [CATransaction commit];
     }
+}
+
+// The player controller knows when the video is fullscreen; the top row keeps
+// a comfortable gap there, but inline (portrait) the native row can sit lower
+// and the fixed 50pt offset leaves the two rows touching.
+static BOOL YTKACEOverlayIsFullscreen(UIView *overlay) {
+    for (UIResponder *responder = overlay; responder != nil; responder = responder.nextResponder) {
+        if (![NSStringFromClass(responder.class) isEqualToString:@"YTPlayerViewController"]) continue;
+        for (NSString *name in @[@"isFullscreen", @"isFullScreenMode"]) {
+            SEL selector = NSSelectorFromString(name);
+            if ([responder respondsToSelector:selector]) {
+                return ((BOOL (*)(id, SEL))objc_msgSend)(responder, selector);
+            }
+        }
+        break;
+    }
+    UIWindow *window = overlay.window;
+    if (window == nil || CGRectIsEmpty(overlay.bounds) || CGRectIsEmpty(window.bounds)) return NO;
+    const CGRect frame = [overlay convertRect:overlay.bounds toView:window];
+    return CGRectGetWidth(frame) >= CGRectGetWidth(window.bounds) * 0.9 &&
+        CGRectGetHeight(frame) >= CGRectGetHeight(window.bounds) * 0.9;
+}
+
+// Slides our "below" row under YouTube's top row when the player is not
+// fullscreen. Fullscreen already has the right gap, so its 50pt offset stays.
+static void YTKACEAlignBelowStackToTopRow(UIView *overlay,
+                                          NSDictionary<NSString *, UIStackView *> *stacks) {
+    UIStackView *below = stacks[YTKACEOverlayZoneBelow];
+    NSLayoutConstraint *top = objc_getAssociatedObject(below, YTKACEOverlayBelowTopAssociation);
+    if (top == nil) return;
+    const CGRect safe = overlay.safeAreaLayoutGuide.layoutFrame;
+    CGFloat constant = 50.0;
+    if (!YTKACEOverlayIsFullscreen(overlay)) {
+        CGFloat bottom = -CGFLOAT_MAX;
+        UIStackView *topRow = stacks[YTKACEOverlayZoneTop];
+        if (topRow != nil && !topRow.hidden) {
+            [topRow layoutIfNeeded];
+            const CGRect frame = [topRow convertRect:topRow.bounds toView:overlay];
+            if (!CGRectIsEmpty(frame)) bottom = MAX(bottom, CGRectGetMaxY(frame));
+        }
+        UIView *gear = YTKACEOverflowControl(overlay) ?: YTKACEFindSettingsControl(overlay, below);
+        if (gear != nil && YTKACEViewShown(gear)) {
+            const CGRect frame = [gear convertRect:gear.bounds toView:overlay];
+            if (!CGRectIsEmpty(frame)) bottom = MAX(bottom, CGRectGetMaxY(frame));
+        }
+        // A frame read mid-layout is not a row: only use a band near the top.
+        if (bottom > CGRectGetMinY(safe) - 8.0 && bottom < CGRectGetMinY(safe) + 220.0) {
+            constant = MAX(constant, bottom + 8.0 - CGRectGetMinY(safe));
+        }
+    }
+    if (fabs(top.constant - constant) < 0.5) return;
+    [UIView performWithoutAnimation:^{ top.constant = constant; }];
 }
 
 static BOOL YTKACELayoutTopStack(UIView *overlay, NSDictionary<NSString *, UIStackView *> *stacks) {
@@ -2178,6 +2235,7 @@ static void YTKACEControlsOverlayLayout(UIView *receiver, SEL selector) {
 
     UIStackView *top = stacks[YTKACEOverlayZoneTop];
     top.hidden = !YTKACEStackHasVisibleButton(top) || !YTKACELayoutTopStack(receiver, stacks);
+    YTKACEAlignBelowStackToTopRow(receiver, stacks);
     BOOL rowChanged = !top.hidden;
     for (UIView *item in YTKACEPinnedTopItems.allObjects) rowChanged = rowChanged || [item isDescendantOfView:receiver];
     YTKACEClipTitle(receiver, rowChanged);

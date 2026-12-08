@@ -112,9 +112,9 @@ static const void *YTKACEQualityWidthAssociation = &YTKACEQualityWidthAssociatio
 
 // The chip is text, not a glyph: pinning it to a 40pt square clipped the label
 // against the glass and made it read bigger than the icons beside it. Size the
-// button from the title plus 6pt of air on each side (the same optical gap a
-// glyph gets inside its square), and cap it so a long localisation cannot turn
-// the row into one wide pill.
+// button from the title plus 7pt of air on each side (close to the optical gap
+// a glyph gets inside its square), and cap it so a long localisation cannot
+// turn the row into one wide pill.
 static CGFloat YTKACEQualityWidth(NSString *title, UIFont *font, BOOL compact) {
     if (title.length == 0) return 40.0;
     CGFloat text = 0.0;
@@ -125,7 +125,7 @@ static CGFloat YTKACEQualityWidth(NSString *title, UIFont *font, BOOL compact) {
     } else {
         text = [title sizeWithAttributes:@{NSFontAttributeName: font}].width;
     }
-    return ceil(MIN(64.0, MAX(40.0, text + 12.0)));
+    return ceil(MIN(66.0, MAX(42.0, text + 14.0)));
 }
 
 static void YTKACEApplyQualityWidth(UIButton *button) {
@@ -159,9 +159,10 @@ static void YTKACEStyleQualityButton(UIButton *button) {
         objc_setAssociatedObject(button, YTKACEQualityWidthAssociation, width,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // 11pt keeps the digits inside the same optical box as the 20pt glyphs;
-    // the compact form stacks resolution, frame rate and HDR in three lines.
-    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:compact ? 9.0 : 11.0
+    // 12pt keeps the digits in the same optical box as the 20pt glyphs, as the
+    // overlay audit asks; the compact form stacks resolution, frame rate and
+    // HDR in three short lines.
+    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:compact ? 9.0 : 12.0
                                                     weight:UIFontWeightSemibold];
     button.titleLabel.font = font;
     button.titleLabel.numberOfLines = compact ? 3 : 1;
