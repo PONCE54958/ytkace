@@ -16,7 +16,7 @@
             "bundleIdentifier": "com.google.ios.youtube",
             "developerName": "itzzace (fork by PONCE54958)",
             "subtitle": "YouTube con YTKACE",
-            "localizedDescription": "YTKACE es un tweak open-source para YouTube en iOS. Incluye descargas, SponsorBlock, reproducci\u00f3n en segundo plano, controles del reproductor, Liquid Glass y ajustes de interfaz.\n\nEsta fuente publica la IPA normal (iOS 17+) del fork PONCE54958/ytkace.",
+            "localizedDescription": "YTKACE es un tweak open-source para YouTube en iOS. Incluye descargas, SponsorBlock, reproducción en segundo plano, controles del reproductor, Liquid Glass y ajustes de interfaz.\n\nEsta fuente publica la IPA normal (iOS 17+) del fork PONCE54958/ytkace.",
             "iconURL": "https://raw.githubusercontent.com/PONCE54958/ytkace/main/screenshots/framed/settings.png",
             "tintColor": "#FF0033",
             "category": "entertainment",
@@ -31,12 +31,12 @@
             },
             "versions": [
                 {
-                    "version": "1.2.1",
-                    "buildVersion": "21.49.5",
+                    "version": "1.2.0",
+                    "buildVersion": "21.47.6",
                     "date": "2026-12-08",
-                    "localizedDescription": "Ajustes de filas del reproductor (espaciado normal/fullscreen), correcci\u00f3n de hueco de vidrio al ocultar \u22ef en fullscreen, ajuste de ancho del chip de calidad/velocidad, opci\u00f3n de estilo de vidrio aplicada a todas las superficies Liquid Glass, y merge de cambios upstream.",
-                    "downloadURL": "https://github.com/PONCE54958/ytkace/releases/download/player-row-spacing-glass-all/YTKACE_1.2.1_YouTube_21.49.5.ipa",
-                    "size": 0,
+                    "localizedDescription": "Ajustes de filas del reproductor (espaciado normal/fullscreen), corrección de hueco de vidrio al ocultar ⋯ en fullscreen, ajuste de ancho del chip de calidad/velocidad, opción de estilo de vidrio aplicada a todas las superficies Liquid Glass, y merge de fixes upstream.",
+                    "downloadURL": "https://github.com/PONCE54958/ytkace/releases/download/player-row-spacing-glass-all/YTKACE_1.2.0_YouTube_21.47.6.ipa",
+                    "size": 143550992,
                     "minOSVersion": "17.0"
                 }
             ]
