@@ -1218,6 +1218,9 @@ static void YTKACEApplyHidden(UIView *view, NSString *key) {
 // More videos on the right, both built from Elements nodes. Hidden buttons are
 // collapsed to zero width so the pill shrinks to the ones left.
 typedef struct { NSInteger unit; CGFloat value; } YTKACEDimension;
+typedef struct {
+    YTKACEDimension top, left, bottom, right, start, end, horizontal, vertical, all;
+} YTKACEEdgeInsets;
 static const void *YTKACEFullscreenCollapsedKey = &YTKACEFullscreenCollapsedKey;
 static const void *YTKACEFullscreenWidthsKey = &YTKACEFullscreenWidthsKey;
 static const void *YTKACEFullscreenMarginKey = &YTKACEFullscreenMarginKey;
@@ -1345,9 +1348,6 @@ static const void *YTKACEFullscreenNameKey = &YTKACEFullscreenNameKey;
 // when it later inserts a button at a position counted with them.
 NSArray<NSDictionary *> *YTKACEFullscreenGroups = nil;
 
-typedef struct {
-    YTKACEDimension top, left, bottom, right, start, end, horizontal, vertical, all;
-} YTKACEEdgeInsets;
 
 static __weak id YTKACEFullscreenLivePill;
 // group id -> {slot, offset, width, gap, after}
