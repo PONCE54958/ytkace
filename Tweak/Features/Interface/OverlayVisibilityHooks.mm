@@ -1752,6 +1752,8 @@ static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
 }
 
+static void YTKACEHideFullscreenNativeTree(UIView *view, BOOL hide);
+
 static const void *YTKACEFullscreenViewSavedKey = &YTKACEFullscreenViewSavedKey;
 
 static void YTKACEHideFullscreenNativeTree(UIView *view, BOOL hide) {
