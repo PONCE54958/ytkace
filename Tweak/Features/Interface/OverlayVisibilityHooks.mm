@@ -1693,10 +1693,11 @@ static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
     if (label.length > 24) return nil;
     if ([label containsString:@"save"] || [label containsString:@"guardar"]) return @"Save";
     if ([label containsString:@"ask"] || [label containsString:@"preguntar"]) return @"Ask";
-    if ([label containsString:@"share"] || [label containsString:@"compartir"]) return @"Share";
+    if ([label containsString:@"share"] || [label containsString:@"compartir"] || [label containsString:@"teilen"]) return @"Share";
     if ([label containsString:@"comment"] || [label containsString:@"comentario"]) return @"Comments";
     if ([label containsString:@"dislike"] || [label containsString:@"no me gusta"]) return @"Dislike";
     if ([label containsString:@"like"] || [label containsString:@"me gusta"]) return @"Like";
+    if ([label containsString:@"more"] || [label containsString:@"más"] || [label containsString:@"mas"] || [label containsString:@"overflow"]) return @"Overflow";
     return nil;
 }
 
@@ -1715,28 +1716,35 @@ static const void *YTKACEFullscreenNativeSlotsKey =
 static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     id node = YTKACEFullscreenGet(view, @"keepalive_node");
     if (node == nil) return;
+    // Also hide/disable the node's own view (may differ from the touched subview).
+    UIView *nodeView = YTKACEFullscreenGet(node, @"view");
+    if ([nodeView isKindOfClass:UIView.class] && nodeView != view) {
+        YTKACEHideFullscreenNativeTree(nodeView, hide);
+    }
     if (hide) {
-        id parent = YTKACEFullscreenGet(node, @"supernode");
-        NSArray *children = YTKACEFullscreenChildren(parent);
-        if (parent != nil && parent != YTKACEFullscreenLivePill &&
-            !YTKACEFullscreenIsPill(parent) &&
-            children.count == 1 && children.firstObject == node) {
-            NSMutableArray *slots =
-                objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
-            if (slots == nil) {
-                slots = [NSMutableArray array];
-                objc_setAssociatedObject(view, YTKACEFullscreenNativeSlotsKey, slots,
-                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            }
+        // Collapse single-child wrapper chain so margins/padding from wrappers
+        // don't leave a ghost slot.
+        id current = node;
+        id parent = YTKACEFullscreenGet(current, @"supernode");
+        NSMutableArray *slots = objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
+        if (slots == nil) {
+            slots = [NSMutableArray array];
+            objc_setAssociatedObject(view, YTKACEFullscreenNativeSlotsKey, slots,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        while (parent != nil && parent != YTKACEFullscreenLivePill && !YTKACEFullscreenIsPill(parent)) {
+            NSArray *children = YTKACEFullscreenChildren(parent);
+            if (children.count != 1 || children.firstObject != current) break;
             if (![slots containsObject:parent]) {
                 [slots addObject:parent];
                 if (YTKACEFullscreenCollapse(parent, YES)) YTKACEFullscreenRelayout(parent);
             }
+            current = parent;
+            parent = YTKACEFullscreenGet(current, @"supernode");
         }
     } else {
-        NSMutableArray *slots =
-            objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
-        for (id slot in slots) {
+        NSMutableArray *slots = objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
+        for (id slot in [slots reverseObjectEnumerator]) {
             if (YTKACEFullscreenCollapse(slot, NO)) YTKACEFullscreenRelayout(slot);
         }
         [slots removeAllObjects];
@@ -1744,27 +1752,53 @@ static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
 }
 
-static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
+static const void *YTKACEFullscreenViewSavedKey = &YTKACEFullscreenViewSavedKey;
+
+static void YTKACEHideFullscreenNativeTree(UIView *view, BOOL hide) {
+    if (![view isKindOfClass:UIView.class]) return;
     if (hide) {
-        if (!view.hidden) {
-            objc_setAssociatedObject(view, YTKACEFullscreenNativeHiddenKey, @YES,
+        if (objc_getAssociatedObject(view, YTKACEFullscreenViewSavedKey) == nil) {
+            objc_setAssociatedObject(view, YTKACEFullscreenViewSavedKey,
+                                     @{@"hidden": @(view.hidden),
+                                       @"alpha": @(view.alpha),
+                                       @"interaction": @(view.userInteractionEnabled)},
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         view.hidden = YES;
-    } else if ([objc_getAssociatedObject(view, YTKACEFullscreenNativeHiddenKey) boolValue]) {
-        view.hidden = NO;
-        objc_setAssociatedObject(view, YTKACEFullscreenNativeHiddenKey, nil,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        view.alpha = 0.0;
+        view.userInteractionEnabled = NO;
+        view.accessibilityElementsHidden = YES;
+        for (UIView *sub in view.subviews) YTKACEHideFullscreenNativeTree(sub, YES);
+    } else {
+        NSDictionary *saved = objc_getAssociatedObject(view, YTKACEFullscreenViewSavedKey);
+        if ([saved isKindOfClass:NSDictionary.class]) {
+            view.hidden = [saved[@"hidden"] boolValue];
+            view.alpha = [saved[@"alpha"] respondsToSelector:@selector(doubleValue)] ? [saved[@"alpha"] doubleValue] : 1.0;
+            view.userInteractionEnabled = [saved[@"interaction"] respondsToSelector:@selector(boolValue)] ? [saved[@"interaction"] boolValue] : YES;
+            view.accessibilityElementsHidden = NO;
+            objc_setAssociatedObject(view, YTKACEFullscreenViewSavedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        for (UIView *sub in view.subviews) YTKACEHideFullscreenNativeTree(sub, NO);
     }
+}
+
+static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
+    // Hide the actual drawn view tree (and disable touches) so a "hidden" button
+    // can't remain tappable/invisible and leave a ghost hit target (e.g. Share).
+    YTKACEHideFullscreenNativeTree(view, hide);
     YTKACECollapseFullscreenNativeNode(view, hide);
 }
 
 static void YTKACECollectFullscreenNative(UIView *view,
-                                          NSMutableDictionary<NSString *, UIView *> *known,
+                                          NSMutableDictionary<NSString *, NSMutableArray<UIView *> *> *known,
                                           NSMutableArray<UIView *> *elements, int depth) {
     if (depth > 14) return;
     NSString *name = YTKACEFullscreenNativeName(view, YES);
-    if (name != nil && known[name] == nil) known[name] = view;
+    if (name != nil) {
+        NSMutableArray<UIView *> *bucket = known[name];
+        if (bucket == nil) { bucket = [NSMutableArray array]; known[name] = bucket; }
+        if (![bucket containsObject:view]) [bucket addObject:view];
+    }
     // Comments, Ask and ⋯ share one id; their order names them later.
     if ([view.accessibilityIdentifier isEqualToString:@"id.elements.button"]) {
         [elements addObject:view];
@@ -1779,13 +1813,15 @@ static void YTKACECollectFullscreenNative(UIView *view,
 // differently), hide the drawn control too so the setting always shows.
 static void YTKACEApplyFullscreenNativeVisibility(UIView *bar) {
     if (bar == nil) return;
-    NSMutableDictionary<NSString *, UIView *> *known = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSMutableArray<UIView *> *> *known = [NSMutableDictionary dictionary];
     NSMutableArray<UIView *> *elements = [NSMutableArray array];
     YTKACECollectFullscreenNative(bar, known, elements, 0);
     for (NSString *name in known) {
         BOOL hide = YTKACEFeatureEnabled(
             [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
-        YTKACESetFullscreenNativeHidden(known[name], hide);
+        for (UIView *view in known[name]) {
+            YTKACESetFullscreenNativeHidden(view, hide);
+        }
     }
     if (elements.count == 0) return;
     [elements sortUsingComparator:^NSComparisonResult(UIView *left, UIView *right) {
@@ -1798,24 +1834,21 @@ static void YTKACEApplyFullscreenNativeVisibility(UIView *bar) {
     for (UIView *element in elements) {
         if (YTKACEFullscreenNativeName(element, YES) == nil) [unnamed addObject:element];
     }
-    if (unnamed.count == 0) return;
-    NSMutableArray<NSString *> *names = [NSMutableArray array];
-    for (NSString *name in YTKACEFullscreenBarNames() ?: @[]) {
-        if (name.length == 0 || [name isEqualToString:@"?"]) continue;
-        if ([@[@"Like", @"Dislike", @"Save", @"Share"] containsObject:name]) continue;
-        // A button with its own identifier (newer builds) already owns it.
-        if (known[name] != nil) continue;
-        [names addObject:name];
-    }
-    for (NSUInteger index = 0; index < unnamed.count; index++) {
-        NSString *name = index < names.count ? names[index] : nil;
-        if (name == nil) {
-            name = index == unnamed.count - 1 ? @"Overflow"
-                : (index == 0 ? @"Comments" : @"Ask");
+    // Only the trailing overflow/menu button is safe to name by position.
+    // Naming middle unknown shared-id buttons by guessed order can target the
+    // wrong real button (e.g. Share) while leaving the intended one visible but
+    // untouchable.
+    if (unnamed.count == 1) {
+        UIView *candidate = unnamed.firstObject;
+        NSString *candidateLabel = candidate.accessibilityLabel.lowercaseString ?: @"";
+        BOOL looksLikeOverflow = candidateLabel.length == 0 ||
+            [candidateLabel containsString:@"more"] || [candidateLabel containsString:@"más"] ||
+            [candidateLabel containsString:@"mas"] || [candidateLabel containsString:@"overflow"] ||
+            [candidateLabel containsString:@"menu"];
+        if (looksLikeOverflow) {
+            BOOL hide = YTKACEFeatureEnabled(@"YTKACE.Preference.Fullscreen.OverflowHidden");
+            YTKACESetFullscreenNativeHidden(candidate, hide);
         }
-        BOOL hide = YTKACEFeatureEnabled(
-            [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
-        YTKACESetFullscreenNativeHidden(unnamed[index], hide);
     }
 }
 
