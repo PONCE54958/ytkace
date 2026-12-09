@@ -8,6 +8,7 @@
 #import <objc/runtime.h>
 #import <stdlib.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIKit.h>
 
 static IMP OriginalHeaderLogoLayout;
 static IMP OriginalLogoViewLayout;

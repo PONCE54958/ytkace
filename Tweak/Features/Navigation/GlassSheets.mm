@@ -113,66 +113,28 @@ static void YTKACEClearShadows(UIView *view, UIView *stop) {
 
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius);
 
-static UIView *YTKACESheetPanelForController(UIViewController *controller) {
-    if (!controller.isViewLoaded) return nil;
-    UIView *sheet = YTKACEFindViewOfClass(controller.view, @"YTDraggableView");
-    if (sheet != nil) return sheet;
-    sheet = YTKACEFindViewOfClass(controller.view, @"YTContextualWrapView");
-    if (sheet != nil) return sheet;
-    // Some action sheets / add-to-playlist panels are plain YTDefaultSheetController
-    // views without a named draggable subview; glass the controller root.
-    UIView *root = controller.view;
-    if (root != nil && root.window != nil && root.bounds.size.height > 80.0 &&
-        root.bounds.size.width > 80.0) {
-        return root;
-    }
-    return nil;
-}
-
 static void YTKACEApplySheetGlass(UIViewController *controller) {
     if (!YTKACESheetGlassEnabled() || !controller.isViewLoaded) return;
-    UIView *sheet = YTKACESheetPanelForController(controller);
-    if (sheet == nil || CGRectIsEmpty(sheet.bounds)) return;
-
-    if ([NSStringFromClass(sheet.class) isEqualToString:@"YTContextualWrapView"]) {
-        YTKACEClearShadows(sheet, controller.view.window);
-        for (UIView *current = sheet; current != nil; current = current.superview) {
-            SEL shadow = NSSelectorFromString(@"shadowLayer");
-            if ([NSStringFromClass(current.class) isEqualToString:@"YTContextualSheetView"] &&
-                [current respondsToSelector:shadow]) {
-                CALayer *layer = ((id (*)(id, SEL))objc_msgSend)(current, shadow);
-                layer.shadowOpacity = 0.0;
-                layer.shadowPath = NULL;
-                current.layer.shadowOpacity = 0.0;
-                break;
+    UIView *sheet = YTKACEFindViewOfClass(controller.view, @"YTDraggableView");
+    if (sheet == nil) {
+        sheet = YTKACEFindViewOfClass(controller.view, @"YTContextualWrapView");
+        if (sheet != nil) {
+            YTKACEClearShadows(sheet, controller.view.window);
+            for (UIView *current = sheet; current != nil; current = current.superview) {
+                SEL shadow = NSSelectorFromString(@"shadowLayer");
+                if ([NSStringFromClass(current.class) isEqualToString:@"YTContextualSheetView"] &&
+                    [current respondsToSelector:shadow]) {
+                    CALayer *layer = ((id (*)(id, SEL))objc_msgSend)(current, shadow);
+                    layer.shadowOpacity = 0.0;
+                    layer.shadowPath = NULL;
+                    current.layer.shadowOpacity = 0.0;
+                    break;
+                }
             }
         }
     }
-
+    if (sheet == nil || CGRectIsEmpty(sheet.bounds)) return;
     YTKACEApplyPanelGlass(sheet, 24.0);
-}
-
-static void YTKACEStyleSheetActionButtons(UIView *root, UIView *glass, int depth) {
-    if (root == nil || depth > 14) return;
-    if ([root isKindOfClass:UIButton.class] || [root isKindOfClass:UIControl.class]) {
-        UIControl *control = (UIControl *)root;
-        // Keep primary action legible but let glass show through.
-        if (control.backgroundColor != nil) {
-            CGFloat a = CGColorGetAlpha(control.backgroundColor.CGColor);
-            if (a > 0.2) control.backgroundColor = [control.backgroundColor colorWithAlphaComponent:0.18];
-        }
-        control.layer.cornerCurve = kCACornerCurveContinuous;
-    }
-    // "Nueva playlist" / list rows sometimes use collection/table cells with opaque backgrounds.
-    NSString *name = NSStringFromClass(root.class);
-    if (([name containsString:@"Cell"] || [name containsString:@"Action"] || [name containsString:@"Row"]) &&
-        root != glass && ![root isKindOfClass:UIVisualEffectView.class]) {
-        if (root.backgroundColor != nil && CGColorGetAlpha(root.backgroundColor.CGColor) > 0.15) {
-            root.backgroundColor = UIColor.clearColor;
-        }
-        root.opaque = NO;
-    }
-    for (UIView *sub in root.subviews) YTKACEStyleSheetActionButtons(sub, glass, depth + 1);
 }
 
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
@@ -189,19 +151,10 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     glass.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
-    if (sheet.layer.cornerRadius > 0.0) {
-        glass.layer.maskedCorners = sheet.layer.maskedCorners;
-    } else {
-        glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
-            kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-        sheet.layer.cornerRadius = radius;
-        sheet.layer.cornerCurve = kCACornerCurveContinuous;
-        sheet.clipsToBounds = YES;
-    }
+    glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
+        : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
     sheet.backgroundColor = UIColor.clearColor;
-    sheet.opaque = NO;
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
-    YTKACEStyleSheetActionButtons(sheet, glass, 0);
 }
 
 static void YTKACEApplySheetGlassLater(UIViewController *controller) {
@@ -346,14 +299,6 @@ __attribute__((constructor)) static void YTKACEInstallGlassSheets(void) {
                               (IMP)YTKACESheetAppear, &OriginalSheetAppear);
     YTKACEInstallInstanceHook(@"YTBottomSheetController", @"viewWillAppear:",
                               (IMP)YTKACESheetWillAppear, &OriginalSheetWillAppear);
-
-    // "Guardar en..." / action sheets often use YTDefaultSheetController.
-    YTKACEInstallInstanceHook(@"YTDefaultSheetController", @"viewWillLayoutSubviews",
-                              (IMP)YTKACESheetLayout, NULL);
-    YTKACEInstallInstanceHook(@"YTDefaultSheetController", @"viewDidAppear:",
-                              (IMP)YTKACESheetAppear, NULL);
-    YTKACEInstallInstanceHook(@"YTDefaultSheetController", @"viewWillAppear:",
-                              (IMP)YTKACESheetWillAppear, NULL);
     YTKACEInstallInstanceHook(@"GOOAlertView", @"layoutSubviews",
                               (IMP)YTKACEAlertLayout, &OriginalAlertLayout);
     YTKACEInstallInstanceHook(@"GOOAlertView", @"revealDialog",
