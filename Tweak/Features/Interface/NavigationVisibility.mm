@@ -7,8 +7,6 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <stdlib.h>
-#import <QuartzCore/QuartzCore.h>
-#import <UIKit/UIKit.h>
 
 static IMP OriginalHeaderLogoLayout;
 static IMP OriginalLogoViewLayout;
@@ -16,7 +14,6 @@ static IMP OriginalHeaderLogoSetHidden;
 static IMP OriginalLogoViewSetHidden;
 static IMP OriginalYTImageSetHidden;
 static IMP OriginalQTMButtonLayout;
-static IMP OriginalLightweightQTMButtonLayout;
 static IMP OriginalQTMButtonSetHidden;
 static IMP OriginalQTMButtonSetIdentifier;
 static IMP OriginalQTMButtonDidMoveToWindow;
@@ -558,30 +555,28 @@ static NSString *YTKACEQTMButtonHideKey(UIView *receiver) {
     return nil;
 }
 
-
 static const void *YTKACEMinimizeGlassKey = &YTKACEMinimizeGlassKey;
 
 static BOOL YTKACEIsPlayerMinimizeButton(UIView *view) {
+    if (![view isKindOfClass:UIControl.class]) return NO;
+    if (YTKACEInsideHeaderBar(view)) return NO;
     NSString *ident = (view.accessibilityIdentifier ?: @"").lowercaseString;
     NSString *label = (view.accessibilityLabel ?: @"").lowercaseString;
-    if ([ident isEqualToString:@"id.player.minimize_button"] ||
-        [ident isEqualToString:@"id.ui.watch.minimize_button"] ||
-        [ident isEqualToString:@"id.watch.minimize_button"] ||
-        [ident isEqualToString:@"id.mdx.miniplayer.collapse.button"] ||
-        [ident containsString:@"player.minimize"] ||
-        [ident containsString:@"minimize_button"] ||
-        [ident containsString:@"collapse_button"] ||
-        [ident containsString:@"watch.minimize"] ||
-        [ident containsString:@"watch.collapse"]) {
-        return YES;
-    }
-    if ([label isEqualToString:@"minimize"] || [label isEqualToString:@"minimizar"] ||
+    BOOL named = [ident containsString:@"minimize"] || [ident containsString:@"collapse"] ||
+        [ident containsString:@"miniplayer.dismiss"] || [ident containsString:@"watch.collapse"] ||
+        [ident containsString:@"player.minimize"] || [ident containsString:@"watch.minimize"] ||
+        [ident containsString:@"minimize_button"] || [ident containsString:@"collapse_button"] ||
+        [label isEqualToString:@"minimize"] || [label isEqualToString:@"minimizar"] ||
         [label isEqualToString:@"minimise"] || [label isEqualToString:@"collapse"] ||
-        [label isEqualToString:@"minimizar reproductor"] ||
-        [label isEqualToString:@"minimize player"] ||
-        [label containsString:@"minimizar"] ||
-        [label containsString:@"minimize"]) {
-        return YES;
+        [label containsString:@"minimize player"] || [label containsString:@"minimizar reproductor"];
+    if (!named) return NO;
+    for (UIView *cur = view.superview; cur != nil; cur = cur.superview) {
+        NSString *name = NSStringFromClass(cur.class);
+        if ([name containsString:@"Watch"] || [name containsString:@"PlayerOverlay"] ||
+            [name containsString:@"VideoPlayerOverlay"] || [name containsString:@"EngagementPanel"] ||
+            [name containsString:@"MiniPlayer"]) {
+            return YES;
+        }
     }
     return NO;
 }
@@ -590,27 +585,19 @@ static void YTKACEApplyMinimizeButtonGlass(UIView *button) {
     UIVisualEffectView *glass = objc_getAssociatedObject(button, YTKACEMinimizeGlassKey);
     BOOL enabled = YTKACELiquidGlassAvailable() && YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player");
     if (!enabled || !YTKACEIsPlayerMinimizeButton(button)) {
-        if (glass != nil) {
-            [glass removeFromSuperview];
-            objc_setAssociatedObject(button, YTKACEMinimizeGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
+        if (glass != nil) { [glass removeFromSuperview]; objc_setAssociatedObject(button, YTKACEMinimizeGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
         return;
     }
-
     const NSInteger style = YTKACEPlayerGlassStyle();
-    if (glass != nil && glass.tag != (NSInteger)(style + 100)) {
-        [glass removeFromSuperview];
-        glass = nil;
-    }
+    if (glass != nil && glass.tag != (NSInteger)(style + 100)) { [glass removeFromSuperview]; glass = nil; }
     if (glass == nil) {
         Class effectClass = NSClassFromString(@"UIGlassEffect");
         SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
         UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
             ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
             : [effectClass new];
-        if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+        if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector])
             effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
-        }
         if (effect == nil) return;
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         glass.userInteractionEnabled = NO;
@@ -619,22 +606,17 @@ static void YTKACEApplyMinimizeButtonGlass(UIView *button) {
         glass.tag = (NSInteger)(style + 100);
         objc_setAssociatedObject(button, YTKACEMinimizeGlassKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-
-    // Match top-right player control proportions (compact circle, ~36pt).
     CGFloat side = MIN(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds));
     if (side <= 0.0) side = 36.0;
     side = MIN(MAX(side, 32.0), 36.0);
-    CGRect frame = CGRectMake((CGRectGetWidth(button.bounds) - side) / 2.0,
-                              (CGRectGetHeight(button.bounds) - side) / 2.0,
-                              side, side);
     if (glass.superview != button) [button insertSubview:glass atIndex:0];
     else [button sendSubviewToBack:glass];
-    glass.frame = frame;
+    glass.frame = CGRectMake((CGRectGetWidth(button.bounds) - side) / 2.0,
+                             (CGRectGetHeight(button.bounds) - side) / 2.0, side, side);
     glass.layer.cornerRadius = side * 0.5;
     glass.hidden = NO;
-    // Do not alter button image/tint/target; only place a glass backdrop behind it.
-    button.backgroundColor = UIColor.clearColor;
 }
+
 static void YTKACEQTMButtonLayout(UIView *receiver, SEL selector) {
     if (OriginalQTMButtonLayout != NULL) {
         ((void (*)(id, SEL))OriginalQTMButtonLayout)(receiver, selector);
@@ -667,7 +649,6 @@ static void YTKACEQTMButtonSetIdentifier(UIView *receiver, SEL selector, NSStrin
     if (key != nil && YTKACEFeatureEnabled(key) && YTKACEInsideHeaderBar(receiver)) {
         YTKACESetNavigationHidden(receiver, YES);
     }
-    YTKACEApplyMinimizeButtonGlass(receiver);
 }
 
 static void YTKACEQTMButtonDidMoveToWindow(UIView *receiver, SEL selector) {
@@ -792,13 +773,6 @@ static void YTKACEYTImageViewLayout(UIView *receiver, SEL selector) {
     }
 }
 
-static void YTKACELightweightQTMButtonLayout(UIView *receiver, SEL selector) {
-    if (OriginalLightweightQTMButtonLayout != NULL) {
-        ((void (*)(id, SEL))OriginalLightweightQTMButtonLayout)(receiver, selector);
-    }
-    YTKACEApplyMinimizeButtonGlass(receiver);
-}
-
 void YTKACEInstallNavigationVisibilityHooks(void) {
     YTKACEInstallNavigationMethodHooks();
     YTKACEInstallInstanceHook(@"YTHeaderLogoView",
@@ -841,10 +815,6 @@ void YTKACEInstallNavigationVisibilityHooks(void) {
                               @"setImage:forState:",
                               (IMP)YTKACEQTMButtonSetImage,
                               &OriginalQTMButtonSetImage);
-    YTKACEInstallInstanceHook(@"YTLightweightQTMButton",
-                              @"layoutSubviews",
-                              (IMP)YTKACELightweightQTMButtonLayout,
-                              &OriginalLightweightQTMButtonLayout);
     YTKACEInstallInstanceHook(@"UIImageView",
                               @"setTintColor:",
                               (IMP)YTKACENavigationImageSetTint,

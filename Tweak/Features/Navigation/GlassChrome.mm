@@ -499,6 +499,7 @@ static BOOL YTKACEMirrorIcon(UIView *button, UIVisualEffectView *glass) {
 static const void *YTKACEQuietButtonAssociation = &YTKACEQuietButtonAssociation;
 static IMP OriginalQTMSetBackground;
 static IMP OriginalQTMTouchesBegan;
+static IMP OriginalQTMLightLayout;
 
 static BOOL YTKACEButtonIsQuiet(UIView *button) {
     return YTKACEGlassChromeEnabled() && objc_getAssociatedObject(button, YTKACEQuietButtonAssociation) != nil;
@@ -560,6 +561,50 @@ static void YTKACEQTMTouchesBegan(UIView *receiver, SEL selector, NSSet *touches
         ((void (*)(id, SEL, id, id))OriginalQTMTouchesBegan)(receiver, selector, touches, event);
     }
     if (YTKACEButtonIsQuiet(receiver)) YTKACEHideButtonFeedback(receiver);
+}
+
+static void YTKACEGlassInsideButton(UIView *button, CGFloat side);
+static void YTKACEClearInsideGlass(UIView *button);
+
+static BOOL YTKACEIsPlayerMinimizeButton(UIView *view) {
+    if (![view isKindOfClass:UIControl.class]) return NO;
+    NSString *ident = (view.accessibilityIdentifier ?: @"").lowercaseString;
+    NSString *label = (view.accessibilityLabel ?: @"").lowercaseString;
+    BOOL named = [ident containsString:@"minimize"] || [ident containsString:@"collapse"] ||
+        [ident containsString:@"miniplayer.dismiss"] || [ident containsString:@"watch.collapse"] ||
+        [ident containsString:@"player.minimize"] || [ident containsString:@"watch.minimize"] ||
+        [ident containsString:@"minimize_button"] || [ident containsString:@"collapse_button"] ||
+        [label isEqualToString:@"minimize"] || [label isEqualToString:@"minimizar"] ||
+        [label isEqualToString:@"minimise"] || [label isEqualToString:@"collapse"] ||
+        [label containsString:@"minimize player"] || [label containsString:@"minimizar reproductor"];
+    if (!named) return NO;
+    // Avoid touching top navigation/header buttons.
+    for (UIView *cur = view.superview; cur != nil; cur = cur.superview) {
+        NSString *name = NSStringFromClass(cur.class);
+        if ([name containsString:@"Watch"] || [name containsString:@"PlayerOverlay"] ||
+            [name containsString:@"VideoPlayerOverlay"] || [name containsString:@"EngagementPanel"] ||
+            [name containsString:@"MiniPlayer"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void YTKACEApplyPlayerMinimizeGlass(UIView *button) {
+    if (!YTKACELiquidGlassAvailable() || !YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player")) {
+        YTKACEClearInsideGlass(button);
+        return;
+    }
+    if (!YTKACEIsPlayerMinimizeButton(button)) return;
+    CGFloat side = MIN(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds));
+    if (side <= 0.0) side = 36.0;
+    side = MIN(MAX(side, 32.0), 36.0); // match right-side player top controls
+    YTKACEGlassInsideButton(button, side);
+}
+
+static void YTKACEQTMLightLayout(UIView *receiver, SEL selector) {
+    if (OriginalQTMLightLayout != NULL) ((void (*)(id, SEL))OriginalQTMLightLayout)(receiver, selector);
+    YTKACEApplyPlayerMinimizeGlass(receiver);
 }
 
 static BOOL YTKACEInsideGlassView(UIView *view, UIView *stop) {
@@ -890,6 +935,8 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
                               (IMP)YTKACEQTMSetBackground, &OriginalQTMSetBackground);
     YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"touchesBegan:withEvent:",
                               (IMP)YTKACEQTMTouchesBegan, &OriginalQTMTouchesBegan);
+    YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"layoutSubviews",
+                              (IMP)YTKACEQTMLightLayout, &OriginalQTMLightLayout);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToWindow",
                               (IMP)YTKACETopMoveToWindow, &OriginalTopMoveToWindow);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToSuperview",

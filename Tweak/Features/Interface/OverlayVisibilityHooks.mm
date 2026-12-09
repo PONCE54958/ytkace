@@ -1704,47 +1704,8 @@ static const void *YTKACEFullscreenNativeHiddenKey =
     &YTKACEFullscreenNativeHiddenKey;
 static const void *YTKACEFullscreenNativeSlotsKey =
     &YTKACEFullscreenNativeSlotsKey;
-
-// Hiding the drawn control is not enough: the Elements node behind it keeps
-// its slot in the bar, and the pill's glass then covers that empty space.
-// Collapse that node's own width. Its wrappers are left alone: the bar's own
-// code collapses groups and the pill, and touching them here would undo a
-// "More videos" or "nothing left" collapse on the next visibility pass.
-// The one exception is the slot that wraps this button alone: its margin is
-// what keeps the gap open when the button is gone.
-static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
-    id node = YTKACEFullscreenGet(view, @"keepalive_node");
-    if (node == nil) return;
-    if (hide) {
-        id parent = YTKACEFullscreenGet(node, @"supernode");
-        NSArray *children = YTKACEFullscreenChildren(parent);
-        if (parent != nil && parent != YTKACEFullscreenLivePill &&
-            !YTKACEFullscreenIsPill(parent) &&
-            children.count == 1 && children.firstObject == node) {
-            NSMutableArray *slots =
-                objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
-            if (slots == nil) {
-                slots = [NSMutableArray array];
-                objc_setAssociatedObject(view, YTKACEFullscreenNativeSlotsKey, slots,
-                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            }
-            if (![slots containsObject:parent]) {
-                [slots addObject:parent];
-                if (YTKACEFullscreenCollapse(parent, YES)) YTKACEFullscreenRelayout(parent);
-            }
-        }
-    } else {
-        NSMutableArray *slots =
-            objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
-        for (id slot in slots) {
-            if (YTKACEFullscreenCollapse(slot, NO)) YTKACEFullscreenRelayout(slot);
-        }
-        [slots removeAllObjects];
-    }
-    if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
-}
-
-static const void *YTKACEFullscreenNativeSavedKey = &YTKACEFullscreenNativeSavedKey;
+static const void *YTKACEFullscreenNativeSavedKey =
+    &YTKACEFullscreenNativeSavedKey;
 
 static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
     if (![view isKindOfClass:UIView.class]) return;
@@ -1771,17 +1732,58 @@ static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
     }
 }
 
-static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
-    if (![view isKindOfClass:UIView.class]) return;
-    YTKACEApplyFullscreenNativeViewState(view, hide);
-    // The node's backing view can be a different object than the one we found by
-    // walking the view tree; hiding only the walked view can leave a ghost hit
-    // target (e.g. Share) that is invisible but still tappable.
+// Hiding the drawn control is not enough: the Elements node behind it keeps
+// its slot in the bar, and the pill's glass then covers that empty space.
+// Collapse that node's own width. Its wrappers are left alone: the bar's own
+// code collapses groups and the pill, and touching them here would undo a
+// "More videos" or "nothing left" collapse on the next visibility pass.
+// The one exception is the slot chain that wraps this button alone: its margin
+// is what keeps the gap open when the button is gone.
+static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     id node = YTKACEFullscreenGet(view, @"keepalive_node");
+    if (node == nil) return;
+
+    // The node's backing view can differ from the walked view; hiding only the
+    // walked view can leave an invisible but tappable ghost (e.g. Share).
     UIView *nodeView = YTKACEFullscreenGet(node, @"view");
     if ([nodeView isKindOfClass:UIView.class] && nodeView != view) {
         YTKACEApplyFullscreenNativeViewState(nodeView, hide);
     }
+
+    if (hide) {
+        NSMutableArray *slots = objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
+        if (slots == nil) {
+            slots = [NSMutableArray array];
+            objc_setAssociatedObject(view, YTKACEFullscreenNativeSlotsKey, slots,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        // Collapse single-child wrapper chain so margins/padding don't leave a ghost slot.
+        id current = node;
+        id parent = YTKACEFullscreenGet(current, @"supernode");
+        while (parent != nil && parent != YTKACEFullscreenLivePill &&
+               !YTKACEFullscreenIsPill(parent)) {
+            NSArray *children = YTKACEFullscreenChildren(parent);
+            if (children.count != 1 || children.firstObject != current) break;
+            if (![slots containsObject:parent]) {
+                [slots addObject:parent];
+                if (YTKACEFullscreenCollapse(parent, YES)) YTKACEFullscreenRelayout(parent);
+            }
+            current = parent;
+            parent = YTKACEFullscreenGet(current, @"supernode");
+        }
+    } else {
+        NSMutableArray *slots = objc_getAssociatedObject(view, YTKACEFullscreenNativeSlotsKey);
+        for (id slot in [slots reverseObjectEnumerator]) {
+            if (YTKACEFullscreenCollapse(slot, NO)) YTKACEFullscreenRelayout(slot);
+        }
+        [slots removeAllObjects];
+    }
+    if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
+}
+
+static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
+    if (![view isKindOfClass:UIView.class]) return;
+    YTKACEApplyFullscreenNativeViewState(view, hide);
     YTKACECollapseFullscreenNativeNode(view, hide);
 }
 
