@@ -499,6 +499,7 @@ static BOOL YTKACEMirrorIcon(UIView *button, UIVisualEffectView *glass) {
 static const void *YTKACEQuietButtonAssociation = &YTKACEQuietButtonAssociation;
 static IMP OriginalQTMSetBackground;
 static IMP OriginalQTMTouchesBegan;
+static IMP OriginalQTMLightLayout;
 
 static BOOL YTKACEButtonIsQuiet(UIView *button) {
     return YTKACEGlassChromeEnabled() && objc_getAssociatedObject(button, YTKACEQuietButtonAssociation) != nil;
@@ -562,11 +563,59 @@ static void YTKACEQTMTouchesBegan(UIView *receiver, SEL selector, NSSet *touches
     if (YTKACEButtonIsQuiet(receiver)) YTKACEHideButtonFeedback(receiver);
 }
 
+
+
 static BOOL YTKACEInsideGlassView(UIView *view, UIView *stop) {
     for (UIView *current = view.superview; current != nil && current != stop; current = current.superview) {
         if ([current isKindOfClass:UIVisualEffectView.class]) return YES;
     }
     return NO;
+}
+
+static void YTKACEGlassInsideButton(UIView *button, CGFloat side);
+static void YTKACEClearInsideGlass(UIView *button);
+
+static BOOL YTKACEIsPlayerMinimizeButton(UIView *view) {
+    NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
+    NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+    if ([ident containsString:@"minimize"] || [ident containsString:@"collapse"] ||
+        [ident containsString:@"miniplayer.dismiss"] || [ident containsString:@"watch.collapse"] ||
+        [ident containsString:@"player.minimize"]) return YES;
+    if ([label isEqualToString:@"minimize"] || [label isEqualToString:@"minimizar"] ||
+        [label isEqualToString:@"collapse"] || [label containsString:@"minimize player"] ||
+        [label containsString:@"minimizar reproductor"]) return YES;
+    // Native top-left player arrow button: often in watch/player overlay with chevron.down image and no text.
+    for (UIView *cur = view.superview; cur != nil; cur = cur.superview) {
+        NSString *name = NSStringFromClass(cur.class);
+        if ([name containsString:@"Watch"] || [name containsString:@"PlayerOverlay"] ||
+            [name containsString:@"VideoPlayerOverlay"] || [name containsString:@"EngagementPanel"]) {
+            if (view.bounds.size.width <= 56 && view.bounds.size.height <= 56) {
+                CGRect f = [view convertRect:view.bounds toView:cur];
+                if (CGRectGetMinX(f) < 80 && CGRectGetMinY(f) < 120) {
+                    if ([view isKindOfClass:UIButton.class]) {
+                        UIButton *b = (UIButton *)view;
+                        if (b.currentTitle.length == 0) return YES;
+                    }
+                }
+            }
+            break;
+        }
+    }
+    return NO;
+}
+
+static void YTKACEApplyPlayerMinimizeGlass(UIView *button) {
+    if (!YTKACELiquidGlassAvailable() || !YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player")) {
+        YTKACEClearInsideGlass(button);
+        return;
+    }
+    if (!YTKACEIsPlayerMinimizeButton(button)) return;
+    YTKACEGlassInsideButton(button, 44.0);
+}
+
+static void YTKACEQTMLightLayout(UIView *receiver, SEL selector) {
+    if (OriginalQTMLightLayout != NULL) ((void (*)(id, SEL))OriginalQTMLightLayout)(receiver, selector);
+    YTKACEApplyPlayerMinimizeGlass(receiver);
 }
 
 static void YTKACEGlassInsideButton(UIView *button, CGFloat side) {
@@ -890,6 +939,10 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
                               (IMP)YTKACEQTMSetBackground, &OriginalQTMSetBackground);
     YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"touchesBegan:withEvent:",
                               (IMP)YTKACEQTMTouchesBegan, &OriginalQTMTouchesBegan);
+    YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"layoutSubviews",
+                              (IMP)YTKACEQTMLightLayout, &OriginalQTMLightLayout);
+    YTKACEInstallInstanceHook(@"YTQTMButton", @"layoutSubviews",
+                              (IMP)YTKACEQTMLightLayout, NULL);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToWindow",
                               (IMP)YTKACETopMoveToWindow, &OriginalTopMoveToWindow);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToSuperview",
