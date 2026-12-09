@@ -1713,6 +1713,8 @@ static const void *YTKACEFullscreenNativeSlotsKey =
 // "More videos" or "nothing left" collapse on the next visibility pass.
 // The one exception is the slot that wraps this button alone: its margin is
 // what keeps the gap open when the button is gone.
+static void YTKACEHideFullscreenNativeTree(UIView *view, BOOL hide);
+
 static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     id node = YTKACEFullscreenGet(view, @"keepalive_node");
     if (node == nil) return;
@@ -1751,8 +1753,6 @@ static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     }
     if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
 }
-
-static void YTKACEHideFullscreenNativeTree(UIView *view, BOOL hide);
 
 static const void *YTKACEFullscreenViewSavedKey = &YTKACEFullscreenViewSavedKey;
 
