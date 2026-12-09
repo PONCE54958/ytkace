@@ -567,14 +567,20 @@ static BOOL YTKACEIsPlayerMinimizeButton(UIView *view) {
     if ([ident isEqualToString:@"id.player.minimize_button"] ||
         [ident isEqualToString:@"id.ui.watch.minimize_button"] ||
         [ident isEqualToString:@"id.watch.minimize_button"] ||
+        [ident isEqualToString:@"id.mdx.miniplayer.collapse.button"] ||
         [ident containsString:@"player.minimize"] ||
-        [ident hasSuffix:@".minimize_button"] ||
-        [ident hasSuffix:@".collapse_button"]) {
+        [ident containsString:@"minimize_button"] ||
+        [ident containsString:@"collapse_button"] ||
+        [ident containsString:@"watch.minimize"] ||
+        [ident containsString:@"watch.collapse"]) {
         return YES;
     }
     if ([label isEqualToString:@"minimize"] || [label isEqualToString:@"minimizar"] ||
         [label isEqualToString:@"minimise"] || [label isEqualToString:@"collapse"] ||
-        [label isEqualToString:@"minimizar reproductor"] || [label isEqualToString:@"minimize player"]) {
+        [label isEqualToString:@"minimizar reproductor"] ||
+        [label isEqualToString:@"minimize player"] ||
+        [label containsString:@"minimizar"] ||
+        [label containsString:@"minimize"]) {
         return YES;
     }
     return NO;

@@ -1744,17 +1744,43 @@ static void YTKACECollapseFullscreenNativeNode(UIView *view, BOOL hide) {
     if (YTKACEFullscreenCollapse(node, hide)) YTKACEFullscreenRelayout(node);
 }
 
-static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
+static const void *YTKACEFullscreenNativeSavedKey = &YTKACEFullscreenNativeSavedKey;
+
+static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
+    if (![view isKindOfClass:UIView.class]) return;
     if (hide) {
-        if (!view.hidden) {
-            objc_setAssociatedObject(view, YTKACEFullscreenNativeHiddenKey, @YES,
+        if (objc_getAssociatedObject(view, YTKACEFullscreenNativeSavedKey) == nil) {
+            objc_setAssociatedObject(view, YTKACEFullscreenNativeSavedKey,
+                                     @{@"hidden": @(view.hidden),
+                                       @"alpha": @(view.alpha),
+                                       @"interaction": @(view.userInteractionEnabled)},
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         view.hidden = YES;
-    } else if ([objc_getAssociatedObject(view, YTKACEFullscreenNativeHiddenKey) boolValue]) {
-        view.hidden = NO;
-        objc_setAssociatedObject(view, YTKACEFullscreenNativeHiddenKey, nil,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        view.alpha = 0.0;
+        view.userInteractionEnabled = NO;
+    } else {
+        NSDictionary *saved = objc_getAssociatedObject(view, YTKACEFullscreenNativeSavedKey);
+        if ([saved isKindOfClass:NSDictionary.class]) {
+            view.hidden = [saved[@"hidden"] boolValue];
+            view.alpha = [saved[@"alpha"] respondsToSelector:@selector(doubleValue)] ? [saved[@"alpha"] doubleValue] : 1.0;
+            view.userInteractionEnabled = [saved[@"interaction"] respondsToSelector:@selector(boolValue)] ? [saved[@"interaction"] boolValue] : YES;
+            objc_setAssociatedObject(view, YTKACEFullscreenNativeSavedKey, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+}
+
+static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide) {
+    if (![view isKindOfClass:UIView.class]) return;
+    YTKACEApplyFullscreenNativeViewState(view, hide);
+    // The node's backing view can be a different object than the one we found by
+    // walking the view tree; hiding only the walked view can leave a ghost hit
+    // target (e.g. Share) that is invisible but still tappable.
+    id node = YTKACEFullscreenGet(view, @"keepalive_node");
+    UIView *nodeView = YTKACEFullscreenGet(node, @"view");
+    if ([nodeView isKindOfClass:UIView.class] && nodeView != view) {
+        YTKACEApplyFullscreenNativeViewState(nodeView, hide);
     }
     YTKACECollapseFullscreenNativeNode(view, hide);
 }
