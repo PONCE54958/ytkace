@@ -1599,6 +1599,14 @@ static NSMutableArray<NSString *> *YTKACEFullscreenElementNames(NSArray *buttons
     return names;
 }
 
+static const void *YTKACEFullscreenNativeHiddenKey =
+    &YTKACEFullscreenNativeHiddenKey;
+static const void *YTKACEFullscreenNativeSlotsKey =
+    &YTKACEFullscreenNativeSlotsKey;
+static const void *YTKACEFullscreenNativeSavedKey =
+    &YTKACEFullscreenNativeSavedKey;
+static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide);
+
 static void YTKACEApplyFullscreenBar(UIView *bar) {
     id root = nil;
     for (UIView *subview in bar.subviews) {
@@ -1666,11 +1674,49 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
             [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", key]);
         changed |= YTKACEFullscreenCollapse(button, hide);
         if (slots[index] != button) changed |= YTKACEFullscreenCollapse(slots[index], hide);
+        // Also hide backing views / collapse wrapper slot to prevent invisible-but-tappable ghosts and empty gaps.
+        UIView *buttonView = YTKACEFullscreenGet(button, @"view");
+        if ([buttonView isKindOfClass:UIView.class]) {
+            YTKACESetFullscreenNativeHidden(buttonView, hide);
+        } else {
+            // No backing view object; still collapse/restore wrapper chain from the node.
+            if (hide) {
+                NSMutableArray *chain = objc_getAssociatedObject(button, YTKACEFullscreenNativeSlotsKey);
+                if (chain == nil) {
+                    chain = [NSMutableArray array];
+                    objc_setAssociatedObject(button, YTKACEFullscreenNativeSlotsKey, chain, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+                id current = button;
+                id parent = YTKACEFullscreenGet(current, @"supernode");
+                while (parent != nil && parent != pill) {
+                    NSArray *children = YTKACEFullscreenChildren(parent);
+                    if (children.count != 1 || children.firstObject != current) break;
+                    if (![slots containsObject:parent] && ![chain containsObject:parent]) [chain addObject:parent];
+                    current = parent;
+                    parent = YTKACEFullscreenGet(current, @"supernode");
+                }
+                for (id slotNode in [chain copy]) {
+                    if (YTKACEFullscreenCollapse(slotNode, YES)) YTKACEFullscreenRelayout(slotNode);
+                }
+            } else {
+                NSMutableArray *chain = objc_getAssociatedObject(button, YTKACEFullscreenNativeSlotsKey);
+                for (id slotNode in [chain reverseObjectEnumerator]) {
+                    if (YTKACEFullscreenCollapse(slotNode, NO)) YTKACEFullscreenRelayout(slotNode);
+                }
+                [chain removeAllObjects];
+            }
+        }
+        if (slots[index] != button) {
+            UIView *slotView = YTKACEFullscreenGet(slots[index], @"view");
+            if ([slotView isKindOfClass:UIView.class] && slotView != buttonView) {
+                YTKACESetFullscreenNativeHidden(slotView, hide);
+            }
+        }
         if (!hide) shown++;
     }
     // Nothing left in the pill: hide its glass too, unless YTKACE's buttons use it.
-    changed |= YTKACEFullscreenCollapse(pill, buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0);
     YTKACEFullscreenLivePill = pill;
+    changed |= YTKACEFullscreenCollapse(pill, buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0);
     changed |= YTKACEOrderFullscreenPill(pill, slots, keys);
     if (changed) YTKACEFullscreenRelayout(root);
 }
@@ -1700,12 +1746,6 @@ static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
     return nil;
 }
 
-static const void *YTKACEFullscreenNativeHiddenKey =
-    &YTKACEFullscreenNativeHiddenKey;
-static const void *YTKACEFullscreenNativeSlotsKey =
-    &YTKACEFullscreenNativeSlotsKey;
-static const void *YTKACEFullscreenNativeSavedKey =
-    &YTKACEFullscreenNativeSavedKey;
 
 static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
     if (![view isKindOfClass:UIView.class]) return;
@@ -1720,12 +1760,14 @@ static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
         view.hidden = YES;
         view.alpha = 0.0;
         view.userInteractionEnabled = NO;
+        view.accessibilityElementsHidden = YES;
     } else {
         NSDictionary *saved = objc_getAssociatedObject(view, YTKACEFullscreenNativeSavedKey);
         if ([saved isKindOfClass:NSDictionary.class]) {
             view.hidden = [saved[@"hidden"] boolValue];
             view.alpha = [saved[@"alpha"] respondsToSelector:@selector(doubleValue)] ? [saved[@"alpha"] doubleValue] : 1.0;
             view.userInteractionEnabled = [saved[@"interaction"] respondsToSelector:@selector(boolValue)] ? [saved[@"interaction"] boolValue] : YES;
+            view.accessibilityElementsHidden = NO;
             objc_setAssociatedObject(view, YTKACEFullscreenNativeSavedKey, nil,
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
