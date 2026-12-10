@@ -1675,8 +1675,7 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
             [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", key]);
         changed |= YTKACEFullscreenCollapse(button, hide);
         if (slots[index] != button) changed |= YTKACEFullscreenCollapse(slots[index], hide);
-        // Hide backing views so hidden buttons are not invisible-but-tappable ghosts.
-        // Do NOT collapse nodes here again (YTKACESetFullscreenNativeHidden would double-collapse).
+        // Hide backing views to avoid invisible-but-tappable ghost buttons.
         UIView *buttonView = YTKACEFullscreenGet(button, @"view");
         if ([buttonView isKindOfClass:UIView.class]) YTKACEApplyFullscreenNativeViewState(buttonView, hide);
         if (slots[index] != button) {
