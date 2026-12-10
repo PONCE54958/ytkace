@@ -2514,6 +2514,149 @@ static BOOL YTKACEKeepsShelvesInFeed(id receiver) {
     return [personal containsObject:YTKACEBrowseID(receiver)];
 }
 
+static IMP OriginalFlowLayoutPrepareLayout;
+static IMP OriginalFlowLayoutLayoutAttributesForElementsInRect;
+
+static YTKACEFeedSurface YTKACESurfaceForCollectionView(UICollectionView *collectionView) {
+    if (![collectionView isKindOfClass:UICollectionView.class]) return YTKACEFeedSurfaceUnknown;
+    // Prefer explicit browse id on owning controller chain.
+    UIResponder *responder = collectionView;
+    for (NSUInteger depth = 0; responder != nil && depth < 20; depth++) {
+        if ([responder isKindOfClass:UIViewController.class]) {
+            YTKACEFeedSurface surface = YTKACEShortsSurface((id)responder);
+            if (surface != YTKACEFeedSurfaceUnknown) return surface;
+            NSString *browseID = YTKACEBrowseID((id)responder);
+            YTKACEFeedSurface byID = YTKACESurfaceForBrowseID(browseID);
+            if (byID != YTKACEFeedSurfaceUnknown) return byID;
+        }
+        responder = responder.nextResponder;
+    }
+    // Fallback: look for subscriptions markers in hierarchy.
+    UIView *view = collectionView;
+    for (NSUInteger depth = 0; view != nil && depth < 12; depth++) {
+        NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
+        if ([ident containsString:@"subscriptions"]) return YTKACEFeedSurfaceSubscriptions;
+        view = view.superview;
+    }
+    return YTKACEFeedSurfaceUnknown;
+}
+
+static BOOL YTKACESubscriptionsGridEnabled(void) {
+    return YTKACEFeatureEnabled(@"YTKACE.Preference.Feed.SubscriptionsGridEnabled");
+}
+
+static void YTKACEApplySubscriptionsGridLayout(UICollectionViewFlowLayout *layout) {
+    if (![layout isKindOfClass:UICollectionViewFlowLayout.class]) return;
+    if (!YTKACESubscriptionsGridEnabled()) return;
+    if (layout.scrollDirection != UICollectionViewScrollDirectionVertical) return;
+    UICollectionView *collectionView = layout.collectionView;
+    if (collectionView == nil) return;
+    if (YTKACESurfaceForCollectionView(collectionView) != YTKACEFeedSurfaceSubscriptions) return;
+
+    const CGFloat width = CGRectGetWidth(collectionView.bounds);
+    if (width < 320.0) return;
+
+    UIEdgeInsets insets = layout.sectionInset;
+    CGFloat horizontalInset = insets.left + insets.right;
+    // Only touch layouts that look like full-width feed (small/no horizontal insets or standard feed).
+    if (horizontalInset > width * 0.35) return;
+
+    CGFloat spacing = layout.minimumInteritemSpacing;
+    if (spacing < 6.0 || spacing > 24.0) spacing = 8.0;
+    CGFloat lineSpacing = layout.minimumLineSpacing;
+    if (lineSpacing < 6.0 || lineSpacing > 30.0) lineSpacing = 12.0;
+
+    CGFloat available = width - horizontalInset - spacing;
+    if (available < 200.0) return;
+    CGFloat itemWidth = floor(available / 2.0);
+
+    CGSize current = layout.itemSize;
+    // Only convert when items are roughly full-width (single column feed cards).
+    if (current.width > 0.0 && current.width < width * 0.75) {
+        // Already grid-like/small; leave alone.
+        return;
+    }
+
+    CGFloat itemHeight = current.height;
+    if (itemHeight <= 0.0) {
+        // Approximate a compact video card height.
+        itemHeight = floor(itemWidth * 0.72) + 84.0;
+    } else {
+        // Scale height down for narrower card; keep reasonable minimum.
+        CGFloat scale = itemWidth / MAX(current.width, width - horizontalInset);
+        itemHeight = floor(current.height * scale);
+        if (itemHeight < floor(itemWidth * 0.56) + 72.0) itemHeight = floor(itemWidth * 0.56) + 72.0;
+        if (itemHeight > floor(itemWidth * 1.2) + 110.0) itemHeight = floor(itemWidth * 1.2) + 110.0;
+    }
+
+    layout.minimumInteritemSpacing = spacing;
+    layout.minimumLineSpacing = lineSpacing;
+    layout.itemSize = CGSizeMake(itemWidth, itemHeight);
+}
+
+static void YTKACEFlowLayoutPrepareLayout(UICollectionViewFlowLayout *receiver, SEL selector) {
+    if (OriginalFlowLayoutPrepareLayout != NULL) {
+        ((void (*)(id, SEL))OriginalFlowLayoutPrepareLayout)(receiver, selector);
+    }
+    @try {
+        YTKACEApplySubscriptionsGridLayout(receiver);
+    } @catch (__unused NSException *exception) {}
+}
+
+static NSArray<UICollectionViewLayoutAttributes *> *YTKACEFlowLayoutAttributesForElementsInRect(
+    UICollectionViewFlowLayout *receiver, SEL selector, CGRect rect) {
+    NSArray<UICollectionViewLayoutAttributes *> *attrs = nil;
+    if (OriginalFlowLayoutLayoutAttributesForElementsInRect != NULL) {
+        attrs = ((NSArray<UICollectionViewLayoutAttributes *> *(*)(id, SEL, CGRect))
+            OriginalFlowLayoutLayoutAttributesForElementsInRect)(receiver, selector, rect);
+    }
+    @try {
+        if (!YTKACESubscriptionsGridEnabled()) return attrs;
+        UICollectionView *collectionView = receiver.collectionView;
+        if (collectionView == nil || YTKACESurfaceForCollectionView(collectionView) != YTKACEFeedSurfaceSubscriptions) {
+            return attrs;
+        }
+        const CGFloat width = CGRectGetWidth(collectionView.bounds);
+        if (width < 320.0) return attrs;
+        if (receiver.scrollDirection != UICollectionViewScrollDirectionVertical) return attrs;
+        UIEdgeInsets insets = receiver.sectionInset;
+        CGFloat spacing = receiver.minimumInteritemSpacing;
+        if (spacing < 6.0 || spacing > 24.0) spacing = 8.0;
+        CGFloat available = width - insets.left - insets.right - spacing;
+        if (available < 200.0) return attrs;
+        CGFloat itemWidth = floor(available / 2.0);
+        if (itemWidth <= 0.0) return attrs;
+
+        NSMutableArray<UICollectionViewLayoutAttributes *> *out = [NSMutableArray arrayWithCapacity:attrs.count];
+        if (attrs == nil) return attrs;
+        for (UICollectionViewLayoutAttributes *attr in attrs) {
+            if (attr == nil || attr.representedElementCategory != UICollectionElementCategoryCell) {
+                if (attr) [out addObject:attr];
+                continue;
+            }
+            UICollectionViewLayoutAttributes *copy = [attr copy];
+            CGRect frame = copy.frame;
+            // Only resize full-width feed cells (skip chips/headers/full-width special sections).
+            if (frame.size.width >= width * 0.75 && frame.size.height > 120.0) {
+                CGFloat newHeight = frame.size.height;
+                CGFloat scale = itemWidth / MAX(frame.size.width, 1.0);
+                newHeight = floor(frame.size.height * scale);
+                CGFloat minH = floor(itemWidth * 0.56) + 72.0;
+                CGFloat maxH = floor(itemWidth * 1.2) + 110.0;
+                if (newHeight < minH) newHeight = minH;
+                if (newHeight > maxH) newHeight = maxH;
+                frame.size.width = itemWidth;
+                frame.size.height = newHeight;
+                copy.frame = frame;
+            }
+            [out addObject:copy];
+        }
+        return out;
+    } @catch (__unused NSException *exception) {
+        return attrs;
+    }
+}
+
 static const void *YTKACEAIChannelKey = &YTKACEAIChannelKey;
 
 static BOOL YTKACESectionIsAIChannel(id receiver, id section, BOOL blocklist, BOOL warnlist) {
@@ -3792,6 +3935,12 @@ void YTKACEInstallContentVisibilityHooks(void) {
     YTKACEEnsureActionCellControllerHooks();
     YTKACEEnsureActionCollectionLayoutHook();
     YTKACEScheduleStructuralActionHook();
+    YTKACEInstallInstanceHook(@"UICollectionViewFlowLayout", @"prepareLayout",
+                              (IMP)YTKACEFlowLayoutPrepareLayout,
+                              &OriginalFlowLayoutPrepareLayout);
+    YTKACEInstallInstanceHook(@"UICollectionViewFlowLayout", @"layoutAttributesForElementsInRect:",
+                              (IMP)YTKACEFlowLayoutAttributesForElementsInRect,
+                              &OriginalFlowLayoutLayoutAttributesForElementsInRect);
     YTKACEInstallInstanceHook(@"YTSlimVideoScrollableDetailsActionsView",
                               @"didMoveToWindow",
                               (IMP)YTKACEActionsViewDidMove,
