@@ -1674,42 +1674,14 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
             [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", key]);
         changed |= YTKACEFullscreenCollapse(button, hide);
         if (slots[index] != button) changed |= YTKACEFullscreenCollapse(slots[index], hide);
-        // Also hide backing views / collapse wrapper slot to prevent invisible-but-tappable ghosts and empty gaps.
+        // Hide backing views so hidden buttons are not invisible-but-tappable ghosts.
+        // Do NOT collapse nodes here again (YTKACESetFullscreenNativeHidden would double-collapse).
         UIView *buttonView = YTKACEFullscreenGet(button, @"view");
-        if ([buttonView isKindOfClass:UIView.class]) {
-            YTKACESetFullscreenNativeHidden(buttonView, hide);
-        } else {
-            // No backing view object; still collapse/restore wrapper chain from the node.
-            if (hide) {
-                NSMutableArray *chain = objc_getAssociatedObject(button, YTKACEFullscreenNativeSlotsKey);
-                if (chain == nil) {
-                    chain = [NSMutableArray array];
-                    objc_setAssociatedObject(button, YTKACEFullscreenNativeSlotsKey, chain, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                }
-                id current = button;
-                id parent = YTKACEFullscreenGet(current, @"supernode");
-                while (parent != nil && parent != pill) {
-                    NSArray *children = YTKACEFullscreenChildren(parent);
-                    if (children.count != 1 || children.firstObject != current) break;
-                    if (![slots containsObject:parent] && ![chain containsObject:parent]) [chain addObject:parent];
-                    current = parent;
-                    parent = YTKACEFullscreenGet(current, @"supernode");
-                }
-                for (id slotNode in [chain copy]) {
-                    if (YTKACEFullscreenCollapse(slotNode, YES)) YTKACEFullscreenRelayout(slotNode);
-                }
-            } else {
-                NSMutableArray *chain = objc_getAssociatedObject(button, YTKACEFullscreenNativeSlotsKey);
-                for (id slotNode in [chain reverseObjectEnumerator]) {
-                    if (YTKACEFullscreenCollapse(slotNode, NO)) YTKACEFullscreenRelayout(slotNode);
-                }
-                [chain removeAllObjects];
-            }
-        }
+        if ([buttonView isKindOfClass:UIView.class]) YTKACEApplyFullscreenNativeViewState(buttonView, hide);
         if (slots[index] != button) {
             UIView *slotView = YTKACEFullscreenGet(slots[index], @"view");
             if ([slotView isKindOfClass:UIView.class] && slotView != buttonView) {
-                YTKACESetFullscreenNativeHidden(slotView, hide);
+                YTKACEApplyFullscreenNativeViewState(slotView, hide);
             }
         }
         if (!hide) shown++;
