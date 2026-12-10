@@ -1605,6 +1605,7 @@ static const void *YTKACEFullscreenNativeSlotsKey =
     &YTKACEFullscreenNativeSlotsKey;
 static const void *YTKACEFullscreenNativeSavedKey =
     &YTKACEFullscreenNativeSavedKey;
+static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide);
 static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide);
 
 static void YTKACEApplyFullscreenBar(UIView *bar) {
