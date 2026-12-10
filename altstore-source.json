@@ -33,16 +33,16 @@
         {
           "version": "1.2.0",
           "buildVersion": "21.49.5",
-          "date": "2026-12-10T03:29:00Z",
-          "localizedDescription": "Fullscreen left-bar hidden buttons collapse slot/ghost tap; Liquid Glass adapts to visible buttons.",
+          "date": "2026-12-10T04:17:00Z",
+          "localizedDescription": "Fix fullscreen left-bar hide regression (buttons hide/collapse correctly) + Liquid Glass adapts to visible buttons.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 145183303,
+          "size": 145181979,
           "minOSVersion": "17.0"
         }
       ],
       "version": "1.2.0",
-      "versionDate": "2026-12-10T03:29:00Z",
-      "size": 145183303
+      "versionDate": "2026-12-10T04:17:00Z",
+      "size": 145181979
     }
   ],
   "news": []
