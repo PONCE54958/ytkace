@@ -33,16 +33,16 @@
         {
           "version": "1.2.0",
           "buildVersion": "21.49.5",
-          "date": "2026-12-09T05:51:58Z",
-          "localizedDescription": "Minimize player button Liquid Glass (both styles) and careful fullscreen hidden-button ghost-tap fix.",
+          "date": "2026-12-10T03:29:00Z",
+          "localizedDescription": "Fullscreen left-bar hidden buttons collapse slot/ghost tap; Liquid Glass adapts to visible buttons.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 145180369,
+          "size": 145183303,
           "minOSVersion": "17.0"
         }
       ],
       "version": "1.2.0",
-      "versionDate": "2026-12-09T05:51:58Z",
-      "size": 145180369
+      "versionDate": "2026-12-10T03:29:00Z",
+      "size": 145183303
     }
   ],
   "news": []
