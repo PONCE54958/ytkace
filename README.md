@@ -64,6 +64,40 @@ Fork the repository, enable Actions, open the **IPA** workflow and provide a dir
 
 To build both IPAs in one run, fill in the second URL field as well: the workflow takes an iOS 16 base (21.33.6) and an optional iOS 17+ base (21.47.6), and uploads them as separate artifacts. Leaving the second field empty builds a single IPA.
 
+### Getting the base IPA
+
+The base IPA is the only external input the build needs. Two MIT-licensed tools cover the
+whole path on a Mac with Apple Silicon; both are local tools and are **not** dependencies
+of the Actions workflow.
+
+1. **Get the app with [`majd/ipatool`](https://github.com/majd/ipatool).** It signs in
+   with your own Apple ID and downloads the App Store build of YouTube:
+
+   ```sh
+   ipatool auth login --email you@example.com
+   ipatool download --bundle-identifier com.google.ios.youtube --output YouTube-app.ipa
+   ```
+
+   `ipatool` **downloads but does not decrypt**. The file it produces is still
+   FairPlay-encrypted and cannot be injected as it is.
+
+2. **Decrypt it with [`DrWhax/unfairplay`](https://github.com/DrWhax/unfairplay).** Run on
+   a Mac with Apple Silicon, with the app installed and launched once:
+
+   ```sh
+   unfairplay YouTube
+   ```
+
+   `unfairplay` **decrypts what you already have**; it does not download anything. The
+   result is the decrypted IPA the workflow expects. Upload it somewhere reachable and
+   paste the direct link into the **IPA** workflow, or store your App Store credentials
+   as the optional repository secrets (`APPSTORE_APPLE_ID`, `APPSTORE_PASSWORD`,
+   `APPSTORE_2FA_CODE`, `APPSTORE_KEYCHAIN_PASSPHRASE`) to let the workflow download the
+   latest build with `ipatool` itself.
+
+Having the right to use that IPA is the responsibility of whoever runs the build, as
+stated above.
+
 ## Settings
 
 Open the YTKACE tab and tap the gear, or open YouTube Settings and choose YTKACE.

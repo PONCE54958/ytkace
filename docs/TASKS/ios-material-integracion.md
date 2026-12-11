@@ -8,8 +8,9 @@ bookmarks y trae las licencias comprobadas. Ese documento dice **qué** sirve; e
 **qué hacer con ello**, en orden, con criterio de cierre. Si algo de aquí choca con
 `IOS_MATERIAL.md`, manda `IOS_MATERIAL.md`: es el que tiene la evidencia.
 
-**Estado:** nada hecho. Son cuatro piezas independientes: se pueden hacer por separado
-y ninguna bloquea a las otras.
+**Estado (2026-12-10):** piezas 1 y 2 hechas; 3 pendiente de un Mac/iOS real; 4 sin
+hacer por decisión. Son cuatro piezas independientes: se pueden hacer por separado y
+ninguna bloquea a las otras.
 
 ---
 
@@ -102,13 +103,38 @@ su criterio, sin código nuevo en el tweak.
 
 ## Reglas sacadas de la skill
 
-_(vacío: las escribe quien haga el punto 1, y aquí se quedan para que se puedan citar)_
+La skill de Logos asume que el tweak se escribe con `%hook`/`%orig`. Este repo **no usa
+Logos**: instala todos los hooks con `YTKACEInstallInstanceHook` /
+`YTKACEInstallClassHook` (`Tweak/Runtime/Hooking.mm`) y llama al original por el IMP
+guardado. Por eso las reglas se traducen a lo que aquí sí aplica; no se cambia el código
+por la skill.
+
+1. **Un hook por selector, instalado una sola vez.** El instalador ya deduplica por
+   `clase|+/-|selector`; no añadir un segundo `YTKACEInstallInstanceHook` para el mismo
+   selector en otro archivo. Si dos features lo necesitan, una sola implementación y que
+   llame a las dos.
+2. **Llamar al original con la firma exacta y todos los argumentos.** El IMP guardado se
+   castea con la firma completa (`id, SEL, ...`) y se pasan todos los parámetros. Si el
+   original devuelve algo, devolverlo. Nunca volver a invocar el mismo selector desde el
+   reemplazo (recursión) y no pasar `self`/`_cmd` a mano.
+3. **Tipos privados en cabecera, no `objc_msgSend` a ciegas.** Si el selector se conoce,
+   declarar un `@interface` privado y usar `[obj msg]`. Donde el repo ya usa
+   `objc_msgSend` (firmas variables o `id` sin cabecera), el cast debe coincidir con la
+   firma real; un cast corto en arm64 es un fallo silencioso.
+4. **Una sola estrategia de disponibilidad por camino.** Para hooks privados, decidir en
+   el momento de instalar (`NSClassFromString`/`instancesRespondToSelector:`) y no
+   apilar `@available`, checks de versión y `respondsToSelector:` en cada llamada. Si el
+   método no existe, se desactiva solo esa feature.
+5. **Cuerpo de hook corto, idempotente y en el hilo correcto.** Los métodos de layout se
+   llaman muchas veces: calcular el estado, salir pronto si no cambia nada y aplicar en
+   main thread. Colapsar/ocultar dos veces el mismo nodo fue exactamente la regresión del
+   fullscreen; el hook no puede asumir que corre una sola vez.
 
 ## Evidencia que se espera al final
 
 | Pieza | Qué deja |
 |---|---|
-| 1. Skill de Logos | `docs/vendor/ios-logos-tweak/` + 5 reglas arriba + línea en `ASSET_PROVENANCE.md` |
-| 2. IPA base | sección Build del `README.md` reescrita |
-| 3. Auditoría | `docs/audit/wqguard-<fecha>.txt` |
-| 4. Opcional | nota en `GLASS_UI_AUDIT.md`, solo si se decide hacer |
+| 1. Skill de Logos | **Hecho:** `docs/vendor/ios-logos-tweak/` (`SKILL.md`, `reference.md`, `LICENSE`, commit `c19b9c9`) + 5 reglas arriba + línea en `ASSET_PROVENANCE.md` + nota en `CLEAN_ROOM.md` |
+| 2. IPA base | **Hecho:** sección Build del `README.md` con `ipatool` + `unfairplay` |
+| 3. Auditoría | **Pendiente:** requiere un Mac/iOS real con la IPA instalada; no se puede ejecutar desde el entorno de build. No se inventa un resultado. |
+| 4. Opcional | **No se hace:** decisión de la propia tarea. |
