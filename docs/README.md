@@ -10,6 +10,7 @@ qué pregunta y cuál es el siguiente paso real.
 |---|---|
 | **[GLASS_UI_AUDIT.md](GLASS_UI_AUDIT.md)** | Qué de las referencias de UI de vidrio aplica aquí, qué **ya está hecho** (con `file:line`) y qué queda. Empieza por aquí: evita repetir trabajo. |
 | **[GLASS_MOTION_RULES.md](GLASS_MOTION_RULES.md)** | Los tiempos de interacción: 90 ms y escala 0,985 al pulsar, 140 ms al pasar el ratón (solo iPad), 120/80 ms en iconos. Y lo que **no** se copia (radios y tipografía de macOS). |
+| **[TASKS/glass-motion-buttons.md](TASKS/glass-motion-buttons.md)** | La tarea abierta de los tiempos: 90 ms y 0,985 al pulsar los botones de vidrio, dónde se engancha una sola vez, qué no se toca y cómo se comprueba en el teléfono (cinco fotogramas a 60 fps). |
 | **[TASKS/glass-overlay-audit.md](TASKS/glass-overlay-audit.md)** | La tarea abierta: los números de overlay (16 pt a la ventana, 8 pt al disparador, voltear → desplazar → limitar), las cinco superficies y los cinco casos que hay que provocar. **Su estado vive en la tabla de resultados de `GLASS_UI_AUDIT.md`.** |
 
 ## Para materiales y licencias
@@ -45,4 +46,4 @@ qué pregunta y cuál es el siguiente paso real.
 
 - Las **cinco capturas del teléfono** de `glass-overlay-audit.md` (bloquean su cierre).
 - Pasar **`WQGuard`** sobre un build y dejar el resultado en `docs/audit/`.
-- Aplicar los tiempos de `GLASS_MOTION_RULES.md` a los botones de vidrio del tweak.
+- Aplicar los tiempos de `GLASS_MOTION_RULES.md` a los botones de vidrio: tarea escrita en `TASKS/glass-motion-buttons.md`.
