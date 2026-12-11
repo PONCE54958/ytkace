@@ -319,6 +319,7 @@ static id YTKACEHAMBuildURLRequest(id receiver, SEL selector) {
                 [nativeRequest setValue:nil forHTTPHeaderField:@"Content-Encoding"];
             }
             YTKACESABRSetNativeRequest(nativeRequest);
+            if (YTKACETVPlaybackEnabled()) return YTKACETVRewriteStreamRequest(request, rawBody);
         }
     }
     return result;
@@ -500,6 +501,7 @@ static void YTKACEMakePlayerRequest(id receiver,
                                     id responseBlock,
                                     id errorBlock) {
     YTKACECaptureService(receiver, request);
+    if (YTKACETVPlaybackEnabled()) YTKACETVPrefetch(YTKACERequestVideoID(request));
     if (OriginalMakePlayerRequest != NULL) {
         ((void (*)(id, SEL, id, id, id))OriginalMakePlayerRequest)(
             receiver, selector, request,
@@ -514,6 +516,7 @@ static id YTKACEMakePlaybackRequest(id receiver,
                                     id responseBlock,
                                     id errorBlock) {
     YTKACECaptureService(receiver, request);
+    if (YTKACETVPlaybackEnabled()) YTKACETVPrefetch(YTKACERequestVideoID(request));
     @synchronized (YTKACESABRDownloader.class) {
         YTKACELastPlaybackRequest = YTKACECopyObject(request);
         NSString *videoID = YTKACERequestVideoID(request);
@@ -929,9 +932,11 @@ static void YTKACEShowMenuCompletion(id receiver, SEL selector, id renderer,
                                      BOOL log, id responder, id completion) {
     YTKACECaptureMenuSource(view);
     if (OriginalShowMenuCompletion == NULL) return;
+    YTKACEPrepareNativeMenu(view);
     ((void (*)(id, SEL, id, id, id, id, BOOL, BOOL, id, id))
         OriginalShowMenuCompletion)(receiver, selector, renderer, view, entry,
                                     block, cancel, log, responder, completion);
+    YTKACEPrepareNativeMenu(nil);
 }
 
 static void YTKACEShowMenuSkipCompletion(id receiver, SEL selector, id renderer,
@@ -940,10 +945,12 @@ static void YTKACEShowMenuSkipCompletion(id receiver, SEL selector, id renderer,
                                          id responder, id completion) {
     YTKACECaptureMenuSource(view);
     if (OriginalShowMenuSkipCompletion == NULL) return;
+    YTKACEPrepareNativeMenu(view);
     ((void (*)(id, SEL, id, id, id, id, BOOL, BOOL, BOOL, id, id))
         OriginalShowMenuSkipCompletion)(receiver, selector, renderer, view,
                                         entry, block, cancel, log, skip,
                                         responder, completion);
+    YTKACEPrepareNativeMenu(nil);
 }
 
 static NSString *YTKACEMenuItemIcon(id renderer) {

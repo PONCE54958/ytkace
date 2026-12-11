@@ -1460,8 +1460,15 @@ static BOOL YTKACEOrderFullscreenPill(id pill, NSArray *slots, NSArray<NSString 
         }
         if (item != nil && ![sequence containsObject:item]) [sequence addObject:item];
     }
+    // YouTube buttons the saved order doesn't name (e.g. live chat replay) go just before ⋯,
+    // which YouTube always keeps last, instead of after it.
+    NSUInteger overflowIndex = slots.count == keys.count ? [keys indexOfObject:@"Overflow"] : NSNotFound;
+    id overflowSlot = overflowIndex != NSNotFound ? slots[overflowIndex] : nil;
     for (id slot in slots) {
-        if (![sequence containsObject:slot]) [sequence addObject:slot];
+        if ([sequence containsObject:slot]) continue;
+        NSUInteger at = overflowSlot != nil ? [sequence indexOfObject:overflowSlot] : NSNotFound;
+        if (at != NSNotFound) [sequence insertObject:slot atIndex:at];
+        else [sequence addObject:slot];
     }
     for (NSDictionary *group in YTKACEFullscreenGroups) {
         NSString *identifier = group[@"id"];
@@ -1547,6 +1554,7 @@ static NSString *YTKACEFullscreenIdentifierName(NSString *identifier) {
     if ([identifier isEqualToString:@"id.video.add_to.button"] ||
         [identifier isEqualToString:@"id.video.save.button"]) return @"Save";
     if ([identifier isEqualToString:@"id.video.share.button"]) return @"Share";
+    if ([identifier isEqualToString:@"id.player.chat.toggle.button"]) return @"LiveChat";
     if ([identifier isEqualToString:@"id.video.comments.button"]) return @"Comments";
     if ([identifier isEqualToString:@"id.video.ask.button"]) return @"Ask";
     if ([identifier isEqualToString:@"id.video.more.button"]) return @"Overflow";

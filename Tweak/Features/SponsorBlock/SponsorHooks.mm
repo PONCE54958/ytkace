@@ -44,8 +44,11 @@ static void YTKACERefreshPlaybackTimePreferenceState(void) {
     YTKACEPlaybackTimeNotificationsNeeded =
         YTKACEFeatureEnabled(@"shortsProgress") ||
         YTKACEFeatureEnabled(@"autoSkipShorts") ||
+        YTKACEFeatureEnabled(@"YTKACE.Preference.Shorts.LoopDisabled") ||
+        YTKACEFeatureEnabled(@"YTKACE.Preference.Shorts.LimitEnabled") ||
         YTKACEFeatureEnabled(YTKACESpeedKey) ||
         YTKACEFeatureEnabled(YTKACESleepTimerKey) ||
+        YTKACEFeatureEnabled(YTKACELoopKey) ||
         YTKACEFeatureEnabled(@"YTKACE.Preference.Playback.LocalQueue") ||
         YTKACEFeatureEnabled(@"YTKACE.Preference.Player.ExitFullscreenAtEnd");
 }
