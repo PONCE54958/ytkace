@@ -1225,6 +1225,7 @@ static const void *YTKACEFullscreenCollapsedKey = &YTKACEFullscreenCollapsedKey;
 static const void *YTKACEFullscreenWidthsKey = &YTKACEFullscreenWidthsKey;
 static const void *YTKACEFullscreenMarginKey = &YTKACEFullscreenMarginKey;
 static const void *YTKACEFullscreenGapKey = &YTKACEFullscreenGapKey;
+static const void *YTKACEFullscreenPillWidthsKey = &YTKACEFullscreenPillWidthsKey;
 
 static id YTKACEFullscreenGet(id object, NSString *name) {
     SEL selector = NSSelectorFromString(name);
@@ -1368,6 +1369,90 @@ static BOOL YTKACEFindInLayout(id layout, id element, CGPoint origin, int depth,
         if (YTKACEFindInLayout(sublayout, element, at, depth + 1, frame)) return YES;
     }
     return NO;
+}
+
+// YouTube lays the left pill out at the width of all its buttons. Collapsing a
+// button with a Remove switch shrinks its node, but the pill (and its glass)
+// can keep the width it was given, leaving a wide capsule with a few icons in
+// it. When some buttons are hidden, pin the pill and its glass to the width of
+// the slots that are still visible; restore the original widths when nothing
+// is hidden.
+static void YTKACEFullscreenFitPill(id pill, NSArray *slots, BOOL shrink) {
+    if (pill == nil || slots.count == 0) return;
+    id style = YTKACEFullscreenGet(pill, @"style");
+    if (style == nil) return;
+
+    // The pill's first non-slot child is its glass background.
+    id glass = nil;
+    for (id child in YTKACEFullscreenChildren(pill)) {
+        if (![slots containsObject:child]) { glass = child; break; }
+    }
+    NSMutableArray *targets = [NSMutableArray arrayWithObject:pill];
+    if (glass != nil) [targets addObject:glass];
+
+    NSMapTable *saved = objc_getAssociatedObject(pill, YTKACEFullscreenPillWidthsKey);
+    if (!shrink) {
+        if (![saved isKindOfClass:NSMapTable.class]) return;
+        for (id target in targets) {
+            NSArray<NSValue *> *values = [saved objectForKey:target];
+            id targetStyle = YTKACEFullscreenGet(target, @"style");
+            if (values.count != 3 || targetStyle == nil) continue;
+            NSArray<NSString *> *names = @[@"width", @"minWidth", @"maxWidth"];
+            for (NSUInteger index = 0; index < names.count; index++) {
+                YTKACEDimension value;
+                [values[index] getValue:&value];
+                YTKACEFullscreenSetDimension(targetStyle, names[index], value);
+            }
+        }
+        objc_setAssociatedObject(pill, YTKACEFullscreenPillWidthsKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACEFullscreenRelayout(pill);
+        return;
+    }
+
+    id layout = YTKACEFullscreenGet(pill, @"calculatedLayout");
+    if (layout == nil) return;
+    CGRect visible = CGRectNull;
+    for (id slot in slots) {
+        if ([objc_getAssociatedObject(slot, YTKACEFullscreenCollapsedKey) boolValue]) continue;
+        CGRect frame;
+        if (!YTKACEFindInLayout(layout, slot, CGPointZero, 0, &frame)) continue;
+        if (CGRectIsNull(frame) || frame.size.width < 1.0) continue;
+        visible = CGRectIsNull(visible) ? frame : CGRectUnion(visible, frame);
+    }
+    if (CGRectIsNull(visible)) return;
+    const CGFloat width = ceil(CGRectGetMaxX(visible) + 8.0);
+    if (width < 1.0) return;
+    // Already fitted: don't relayout again from inside layoutSubviews.
+    YTKACEDimension current = YTKACEFullscreenGetDimension(style, @"width");
+    if ([saved isKindOfClass:NSMapTable.class] && current.unit == 1 &&
+        fabs(current.value - width) < 0.5) return;
+
+    if (![saved isKindOfClass:NSMapTable.class]) {
+        saved = [NSMapTable strongToStrongObjectsMapTable];
+        for (id target in targets) {
+            id targetStyle = YTKACEFullscreenGet(target, @"style");
+            if (targetStyle == nil) continue;
+            NSMutableArray<NSValue *> *values = [NSMutableArray array];
+            for (NSString *name in @[@"width", @"minWidth", @"maxWidth"]) {
+                YTKACEDimension value = YTKACEFullscreenGetDimension(targetStyle, name);
+                [values addObject:[NSValue valueWithBytes:&value objCType:@encode(YTKACEDimension)]];
+            }
+            [saved setObject:values forKey:target];
+        }
+        objc_setAssociatedObject(pill, YTKACEFullscreenPillWidthsKey, saved,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    for (id target in targets) {
+        id targetStyle = YTKACEFullscreenGet(target, @"style");
+        if (targetStyle == nil) continue;
+        YTKACEFullscreenSetDimension(targetStyle, @"width", (YTKACEDimension){1, width});
+        YTKACEFullscreenSetDimension(targetStyle, @"minWidth", (YTKACEDimension){1, 0});
+        YTKACEFullscreenSetDimension(targetStyle, @"maxWidth", (YTKACEDimension){1, width});
+    }
+    YTKACEDebugLog(@"fsbar", @"pill fitted to visible slots: %.0f", width);
+    YTKACEFullscreenRelayout(pill);
 }
 
 // Where the gap for one of our buttons is, in view's coordinates. It comes
@@ -1716,6 +1801,7 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
     // Nothing left in the pill: hide its glass too, unless YTKACE's buttons use it.
     YTKACEFullscreenLivePill = pill;
     changed |= YTKACEFullscreenCollapse(pill, buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0);
+    YTKACEFullscreenFitPill(pill, slots, shown > 0 && shown < buttons.count);
     changed |= YTKACEOrderFullscreenPill(pill, slots, keys);
     if (changed) YTKACEFullscreenRelayout(root);
 }
