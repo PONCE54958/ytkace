@@ -33,16 +33,16 @@
         {
           "version": "1.2.0",
           "buildVersion": "21.49.5",
-          "date": "2026-12-11T04:27:41Z",
+          "date": "2026-12-11T04:31:51Z",
           "localizedDescription": "Removes unstable experimental Subscriptions grid; keeps fullscreen left-bar hide/collapse fixes.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 145299477,
+          "size": 145300347,
           "minOSVersion": "17.0"
         }
       ],
       "version": "1.2.0",
-      "versionDate": "2026-12-11T04:27:41Z",
-      "size": 145299477
+      "versionDate": "2026-12-11T04:31:51Z",
+      "size": 145300347
     }
   ],
   "news": []
