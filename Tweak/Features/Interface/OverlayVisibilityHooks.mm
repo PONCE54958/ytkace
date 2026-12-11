@@ -1825,10 +1825,19 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
         [visible addObject:@(!hide)];
         if (!hide) shown++;
     }
-    // Nothing left in the pill: hide its glass too, unless YTKACE's buttons use it.
+    // Nothing left in the pill: hide it and its glass too, unless YTKACE's
+    // buttons use the pill. The glass is a node next to the buttons, so
+    // collapsing only the pill left the capsule on screen with the width of the
+    // last visible button, looking like a hidden button was still there.
     YTKACEFullscreenLivePill = pill;
-    changed |= YTKACEFullscreenCollapse(pill, buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0);
-    YTKACEFullscreenFitPill(pill, slots, visible, shown > 0 && shown < buttons.count);
+    const BOOL emptyBar = buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0;
+    changed |= YTKACEFullscreenCollapse(pill, emptyBar);
+    id pillGlass = nil;
+    for (id child in YTKACEFullscreenChildren(pill)) {
+        if (![slots containsObject:child]) { pillGlass = child; break; }
+    }
+    if (pillGlass != nil) changed |= YTKACEFullscreenCollapse(pillGlass, emptyBar);
+    if (!emptyBar) YTKACEFullscreenFitPill(pill, slots, visible, shown > 0 && shown < buttons.count);
     changed |= YTKACEOrderFullscreenPill(pill, slots, keys);
     if (changed) YTKACEFullscreenRelayout(root);
 }
