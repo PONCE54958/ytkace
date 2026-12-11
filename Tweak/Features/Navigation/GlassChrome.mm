@@ -1,6 +1,7 @@
 #import "../../YTKACE.h"
 #import "../../Runtime/Hooking.h"
 #import "../../Runtime/Preferences.h"
+#import "../Downloads/DownloadLog.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -35,6 +36,7 @@ static const void *YTKACELeftGlassAssociation = &YTKACELeftGlassAssociation;
 static const void *YTKACEWrapGlassAssociation = &YTKACEWrapGlassAssociation;
 static const void *YTKACESideGlassAssociation = &YTKACESideGlassAssociation;
 static const void *YTKACESideButtonsAssociation = &YTKACESideButtonsAssociation;
+static const void *YTKACEButtonGlassAssociation = &YTKACEButtonGlassAssociation;
 
 
 
@@ -602,9 +604,72 @@ static void YTKACEApplyPlayerMinimizeGlass(UIView *button) {
     YTKACEGlassInsideButton(button, side);
 }
 
+// A plain chrome button (the "Cuentas" chip, the AI button) came with a solid
+// fill instead of iOS 26 glass. Put one of our glass views inside the button,
+// under its icon/label, and clear the fill. Nothing in the button's layout or
+// touch handling changes.
+static BOOL YTKACEAnyGlassEnabled(void) {
+    return YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.TopBar") ||
+           YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player") ||
+           YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Menus") ||
+           YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Notices");
+}
+
+void YTKACEApplyCapsuleGlassToButton(UIView *button) {
+    if (![button isKindOfClass:UIView.class] || button.window == nil) return;
+    UIVisualEffectView *glass = objc_getAssociatedObject(button, YTKACEButtonGlassAssociation);
+    BOOL wanted = YTKACELiquidGlassAvailable() && YTKACEAnyGlassEnabled() &&
+        !button.hidden && button.alpha > 0.05 && !CGRectIsEmpty(button.bounds);
+    if (!wanted) {
+        [glass removeFromSuperview];
+        return;
+    }
+    if (glass == nil) {
+        glass = YTKACEChromeGlass(button, YTKACEButtonGlassAssociation);
+        glass.userInteractionEnabled = NO;
+        glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(button, YTKACEButtonGlassAssociation, glass,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (glass.superview != button) [button insertSubview:glass atIndex:0];
+    else [button sendSubviewToBack:glass];
+    glass.hidden = NO;
+    glass.frame = button.bounds;
+    glass.layer.cornerRadius = MIN(CGRectGetHeight(button.bounds) * 0.5, 22.0);
+    glass.layer.cornerCurve = kCACornerCurveContinuous;
+    YTKACEQuietSystemButton(button);
+    button.backgroundColor = UIColor.clearColor;
+    button.layer.backgroundColor = UIColor.clearColor.CGColor;
+    YTKACEDebugLog(@"acctglass", @"glass on %@ id=%@ label=%@",
+                   NSStringFromClass(button.class), button.accessibilityIdentifier,
+                   button.accessibilityLabel);
+}
+
+static BOOL YTKACEAccountButtonToken(UIView *view) {
+    NSMutableString *token = [NSMutableString stringWithString:NSStringFromClass(view.class)];
+    if (view.accessibilityIdentifier.length != 0) [token appendFormat:@" %@", view.accessibilityIdentifier];
+    if (view.accessibilityLabel.length != 0) [token appendFormat:@" %@", view.accessibilityLabel];
+    if ([view isKindOfClass:UIButton.class] && ((UIButton *)view).titleLabel.text.length != 0) {
+        [token appendFormat:@" %@", ((UIButton *)view).titleLabel.text];
+    }
+    NSString *lower = token.lowercaseString;
+    for (NSString *needle in @[@"cuentas", @"accounts", @"account_button", @"accountbutton",
+                               @"switch account", @"cambiar de cuenta", @"konten", @"comptes",
+                               @"contas", @"conti ", @"アカウント", @"계정", @"帐号", @"حساب",
+                               @"аккаунт", @"hesap"]) {
+        if ([lower containsString:needle]) return YES;
+    }
+    return NO;
+}
+
+void YTKACEApplyAccountButtonGlass(UIView *view) {
+    if (YTKACEAccountButtonToken(view)) YTKACEApplyCapsuleGlassToButton(view);
+}
+
 static void YTKACEQTMLightLayout(UIView *receiver, SEL selector) {
     if (OriginalQTMLightLayout != NULL) ((void (*)(id, SEL))OriginalQTMLightLayout)(receiver, selector);
     YTKACEApplyPlayerMinimizeGlass(receiver);
+    YTKACEApplyAccountButtonGlass(receiver);
 }
 
 static BOOL YTKACEInsideGlassView(UIView *view, UIView *stop) {

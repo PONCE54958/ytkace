@@ -9,6 +9,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+extern "C" NSString *YTKACEElementIconName(UIView *view);
+
 static IMP OriginalSheetLayout;
 static IMP OriginalSheetAppear;
 static IMP OriginalContextualAppear;
@@ -17,6 +19,33 @@ static IMP OriginalModalShow;
 static IMP OriginalModalReposition;
 static IMP OriginalContextualWillAppear;
 static IMP OriginalContextualLayout;
+static IMP OriginalEngagementPanelLayout;
+
+// The AI "summary / ask" panel opens as an engagement panel, not as one of
+// YouTube's bottom sheets, so it never went through the sheet glass. Its
+// content is recognised by the spark/gemini icon or by the summary/ask labels.
+static BOOL YTKACEPanelHasAIContent(UIView *view, int depth) {
+    if (view == nil || depth > 12) return NO;
+    NSMutableString *token = [NSMutableString stringWithString:NSStringFromClass(view.class)];
+    if (view.accessibilityIdentifier.length != 0) [token appendFormat:@" %@", view.accessibilityIdentifier];
+    if (view.accessibilityLabel.length != 0) [token appendFormat:@" %@", view.accessibilityLabel];
+    if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length != 0) {
+        [token appendFormat:@" %@", ((UILabel *)view).text];
+    }
+    NSString *lower = token.lowercaseString;
+    for (NSString *needle in @[@"gemini", @"spark", @"summar", @"resum", @"ai_summary",
+                               @"aisummary", @"ask_about", @"askabout", @"ask video",
+                               @"preguntar", @"pregunta sobre"]) {
+        if ([lower containsString:needle]) return YES;
+    }
+    NSString *icon = YTKACEElementIconName(view).lowercaseString;
+    if ([icon containsString:@"spark"] || [icon containsString:@"gemini"]) return YES;
+    for (UIView *subview in view.subviews) {
+        if (YTKACEPanelHasAIContent(subview, depth + 1)) return YES;
+    }
+    return NO;
+}
+
 
 static const void *YTKACESheetGlassAssociation = &YTKACESheetGlassAssociation;
 
@@ -413,6 +442,36 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
     sheet.backgroundColor = UIColor.clearColor;
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
+}
+
+static BOOL YTKACEEngagementPanelApply(UIView *panel) {
+    if (panel == nil) return NO;
+    if (!YTKACESheetGlassEnabled() || panel.hidden || panel.alpha < 0.05 ||
+        panel.window == nil || CGRectIsEmpty(panel.bounds)) {
+        UIVisualEffectView *old = objc_getAssociatedObject(panel, YTKACESheetGlassAssociation);
+        [old removeFromSuperview];
+        return NO;
+    }
+    if (!YTKACEPanelHasAIContent(panel, 0)) return NO;
+    YTKACEDebugLog(@"aipanel", @"glass on %@ %.0fx%.0f", NSStringFromClass(panel.class),
+                   CGRectGetWidth(panel.bounds), CGRectGetHeight(panel.bounds));
+    YTKACEApplyPanelGlass(panel, 24.0);
+    return YES;
+}
+
+static void YTKACEEngagementPanelLayout(UIView *receiver, SEL selector) {
+    if (OriginalEngagementPanelLayout != NULL) {
+        ((void (*)(id, SEL))OriginalEngagementPanelLayout)(receiver, selector);
+    }
+    if (YTKACEEngagementPanelApply(receiver)) return;
+    // The AI content may arrive a beat after the panel's first layout.
+    __weak UIView *weakPanel = receiver;
+    for (NSNumber *delay in @[@0.2, @0.5]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            YTKACEEngagementPanelApply(weakPanel);
+        });
+    }
 }
 
 static void YTKACEApplySheetGlassLater(UIViewController *controller) {
@@ -2214,6 +2273,8 @@ __attribute__((constructor)) static void YTKACEInstallNativeMenus(void) {
     if (!YTKACELiquidGlassAvailable()) return;
     YTKACEInstallInstanceHook(@"UIViewController", @"presentViewController:animated:completion:",
                               (IMP)YTKACEPresentController, &OriginalPresentController);
+    YTKACEInstallInstanceHook(@"YTEngagementPanelView", @"layoutSubviews",
+                              (IMP)YTKACEEngagementPanelLayout, &OriginalEngagementPanelLayout);
     YTKACEInstallInstanceHook(@"UIWindow", @"sendEvent:", (IMP)YTKACESendEvent, &OriginalSendEvent);
     YTKACEInstallInstanceHook(@"UIViewController", @"dismissViewControllerAnimated:completion:",
                               (IMP)YTKACEDismissController, &OriginalDismissController);

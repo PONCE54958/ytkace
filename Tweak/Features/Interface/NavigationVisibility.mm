@@ -629,6 +629,7 @@ static void YTKACEQTMButtonLayout(UIView *receiver, SEL selector) {
                                   YTKACENavigationForeground(receiver));
     }
     YTKACEApplyMinimizeButtonGlass(receiver);
+    YTKACEApplyAccountButtonGlass(receiver);
 }
 
 // Some tabs (You) show their top bar buttons again after layout, so keep
