@@ -1608,6 +1608,26 @@ static const void *YTKACEFullscreenNativeSavedKey =
 static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide);
 static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide);
 
+static NSString *YTKACEFullscreenButtonPrefKey(NSString *name) {
+    if (name.length == 0) return nil;
+    return [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name];
+}
+
+static BOOL YTKACEFullscreenButtonHidden(NSString *name) {
+    NSString *key = YTKACEFullscreenButtonPrefKey(name);
+    return key != nil && YTKACEFeatureEnabled(key);
+}
+
+static NSArray<NSString *> *YTKACEFullscreenButtonNames(void) {
+    static NSArray<NSString *> *names;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        names = @[@"Like", @"Dislike", @"Comments", @"Save", @"Share",
+                  @"Ask", @"Overflow", @"Thanks", @"Report", @"Remix"];
+    });
+    return names;
+}
+
 static void YTKACEApplyFullscreenBar(UIView *bar) {
     id root = nil;
     for (UIView *subview in bar.subviews) {
@@ -1671,8 +1691,7 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
         if ([identifier isEqualToString:@"id.elements.button"]) elementIndex++;
         [keys addObject:key ?: @""];
         afterDislike = [identifier isEqualToString:@"id.video.dislike.button"];
-        BOOL hide = key != nil && YTKACEFeatureEnabled(
-            [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", key]);
+        BOOL hide = key != nil && YTKACEFullscreenButtonHidden(key);
         changed |= YTKACEFullscreenCollapse(button, hide);
         if (slots[index] != button) changed |= YTKACEFullscreenCollapse(slots[index], hide);
         // Hide backing views to avoid invisible-but-tappable ghost buttons.
@@ -1825,8 +1844,7 @@ static void YTKACEApplyFullscreenNativeVisibility(UIView *bar) {
     NSMutableArray<UIView *> *elements = [NSMutableArray array];
     YTKACECollectFullscreenNative(bar, known, elements, 0);
     for (NSString *name in known) {
-        BOOL hide = YTKACEFeatureEnabled(
-            [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
+        BOOL hide = YTKACEFullscreenButtonHidden(name);
         YTKACESetFullscreenNativeHidden(known[name], hide);
     }
     if (elements.count == 0) return;
@@ -1855,21 +1873,16 @@ static void YTKACEApplyFullscreenNativeVisibility(UIView *bar) {
             name = index == unnamed.count - 1 ? @"Overflow"
                 : (index == 0 ? @"Comments" : @"Ask");
         }
-        BOOL hide = YTKACEFeatureEnabled(
-            [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
+        BOOL hide = YTKACEFullscreenButtonHidden(name);
         YTKACESetFullscreenNativeHidden(unnamed[index], hide);
     }
 }
 
 static BOOL YTKACEHasHiddenFullscreenButton(void) {
-    for (NSString *name in @[@"Like", @"Dislike", @"Comments", @"Save", @"Share",
-                             @"Ask", @"Overflow", @"Thanks", @"Report", @"Remix"]) {
-        if (YTKACEFeatureEnabled(
-                [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name])) {
-            return YES;
-        }
+    for (NSString *name in YTKACEFullscreenButtonNames()) {
+        if (YTKACEFullscreenButtonHidden(name)) return YES;
     }
-    return NO;
+    return YTKACEFeatureEnabled(@"YTKACE.Preference.Overlay.MoreVideosHidden");
 }
 
 static NSUInteger YTKACECountFullscreenButtons(UIView *view, int depth) {
@@ -1899,8 +1912,7 @@ static void YTKACEApplyFullscreenButtonsInTree(UIView *view, int depth, BOOL all
     if (view == nil || depth > 18) return;
     NSString *name = YTKACEFullscreenNativeName(view, allowLabel);
     if (name != nil) {
-        BOOL hide = YTKACEFeatureEnabled(
-            [NSString stringWithFormat:@"YTKACE.Preference.Fullscreen.%@Hidden", name]);
+        BOOL hide = YTKACEFullscreenButtonHidden(name);
         YTKACESetFullscreenNativeHidden(view, hide);
     }
     for (UIView *subview in view.subviews) {

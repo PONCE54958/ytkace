@@ -8,6 +8,11 @@ on:
         required: false
         default: "https://www.dropbox.com/scl/fi/mvv5x6ubhqqmt9tc4ganz/com.google.ios.youtube-21.49.5-eeveedecrypter.ipa?rlkey=3vz1ubmuli9v8hagrp7qvxnfl&st=h5msp7i0&dl=1"
         type: string
+      release_tag:
+        description: Release tag that receives YTKACE.ipa
+        required: false
+        default: player-row-spacing-glass-all
+        type: string
 
 permissions:
   contents: read
@@ -35,6 +40,9 @@ jobs:
       - name: YouTube (latest via ipatool)
         env:
           GH_TOKEN: ${{ github.token }}
+          # Pinned for reproducible builds. Bump deliberately after checking the
+          # upstream release notes.
+          IPATOOL_VERSION: v2.8.1
           # Optional repo secrets for App Store auth (majd/ipatool). If absent,
           # falls back to ipa_url input.
           APPSTORE_APPLE_ID: ${{ secrets.APPSTORE_APPLE_ID }}
@@ -58,8 +66,7 @@ jobs:
 
           fetched=0
           if [[ -n "${APPSTORE_APPLE_ID:-}" && -n "${APPSTORE_PASSWORD:-}" ]]; then
-            echo "Installing latest ipatool (majd/ipatool)..."
-            IPATOOL_VERSION="$(curl -fsSL https://api.github.com/repos/majd/ipatool/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+            echo "Installing ipatool ${IPATOOL_VERSION} (majd/ipatool)..."
             IPATOOL_ARCHIVE="ipatool-${IPATOOL_VERSION}-macos-universal.tar.gz"
             curl -fL "https://github.com/majd/ipatool/releases/download/${IPATOOL_VERSION}/${IPATOOL_ARCHIVE}" -o /tmp/ipatool.tgz
             tar -xzf /tmp/ipatool.tgz -C /tmp
@@ -134,3 +141,69 @@ jobs:
           name: YTKACE-IPA
           path: ${{ steps.inject.outputs.ipa }}
           if-no-files-found: error
+
+  publish:
+    needs: [package]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: YTKACE-IPA
+          path: ipa
+
+      - name: Attach IPA to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -l ipa
+          tag="${{ inputs.release_tag }}"
+          tag="${tag:-player-row-spacing-glass-all}"
+          ipa="$(find ipa -maxdepth 1 -name '*.ipa' | head -n 1)"
+          test -n "$ipa"
+          deliver="/tmp/YTKACE.ipa"
+          cp "$ipa" "$deliver"
+          gh release upload "$tag" "$deliver" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Update SideStore source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, time
+          ipa = next((n for n in os.listdir('ipa') if n.endswith('.ipa')), None)
+          assert ipa, 'no IPA artifact'
+          match = re.match(r'YTKACE_([^_]+)_YouTube_([^.]+)\.ipa', ipa)
+          assert match, ipa
+          version, build = match.group(1), match.group(2)
+          size = os.path.getsize(os.path.join('ipa', ipa))
+          now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+          with open('altstore-source.json') as handle:
+              data = json.load(handle)
+          app = data['apps'][0]
+          release = app['versions'][0]
+          release.update(version=version, buildVersion=build, date=now, size=size)
+          app.update(version=version, versionDate=now, size=size)
+          with open('altstore-source.json', 'w') as handle:
+              json.dump(data, handle, ensure_ascii=False, indent=2)
+              handle.write('\n')
+          print(f'{version} / YouTube {build} / {size} bytes')
+          PY
+
+      - name: Commit source metadata
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- altstore-source.json; then
+            echo "Source already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore-source.json
+          git commit -m "Update SideStore source after IPA build"
+          git push
