@@ -178,7 +178,7 @@ jobs:
           import json, os, re, time
           ipa = next((n for n in os.listdir('ipa') if n.endswith('.ipa')), None)
           assert ipa, 'no IPA artifact'
-          match = re.match(r'YTKACE_([^_]+)_YouTube_([^.]+)\.ipa', ipa)
+          match = re.match(r'YTKACE_([^_]+)_YouTube_([0-9.]+)\.ipa', ipa)
           assert match, ipa
           version, build = match.group(1), match.group(2)
           size = os.path.getsize(os.path.join('ipa', ipa))
