@@ -2018,8 +2018,11 @@ static BOOL YTKACECanForceOrientation(void) {
 - (void)addGlassToButton:(UIButton *)button side:(CGFloat)side {
     if (!YTKACELiquidGlassAvailable() || !YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Player")) return;
     // iOS 26 glass buttons react to touch: they swell and follow the finger.
+    // That configuration is the regular material; when the user picked the
+    // clear glass, fall through to the effect view below so the choice shows.
+    const NSInteger glassStyle = YTKACEPlayerGlassStyle();
     SEL glassSelector = NSSelectorFromString(@"glassButtonConfiguration");
-    if ([UIButtonConfiguration respondsToSelector:glassSelector]) {
+    if (glassStyle == 0 && [UIButtonConfiguration respondsToSelector:glassSelector]) {
         UIButtonConfiguration *configuration =
             ((id (*)(id, SEL))objc_msgSend)(UIButtonConfiguration.class, glassSelector);
         configuration.image = [button imageForState:UIControlStateNormal];
@@ -2032,7 +2035,7 @@ static BOOL YTKACECanForceOrientation(void) {
     }
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    const NSInteger style = YTKACEPlayerGlassStyle();
+    const NSInteger style = glassStyle;
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
         ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
         : [effectClass new];

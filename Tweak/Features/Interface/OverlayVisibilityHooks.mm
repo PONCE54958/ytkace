@@ -1377,7 +1377,7 @@ static BOOL YTKACEFindInLayout(id layout, id element, CGPoint origin, int depth,
 // it. When some buttons are hidden, pin the pill and its glass to the width of
 // the slots that are still visible; restore the original widths when nothing
 // is hidden.
-static void YTKACEFullscreenFitPill(id pill, NSArray *slots, BOOL shrink) {
+static void YTKACEFullscreenFitPill(id pill, NSArray *slots, NSArray<NSNumber *> *visible, BOOL shrink) {
     if (pill == nil || slots.count == 0) return;
     id style = YTKACEFullscreenGet(pill, @"style");
     if (style == nil) return;
@@ -1410,18 +1410,41 @@ static void YTKACEFullscreenFitPill(id pill, NSArray *slots, BOOL shrink) {
         return;
     }
 
+    CGRect extent = CGRectNull;
     id layout = YTKACEFullscreenGet(pill, @"calculatedLayout");
-    if (layout == nil) return;
-    CGRect visible = CGRectNull;
-    for (id slot in slots) {
-        if ([objc_getAssociatedObject(slot, YTKACEFullscreenCollapsedKey) boolValue]) continue;
-        CGRect frame;
-        if (!YTKACEFindInLayout(layout, slot, CGPointZero, 0, &frame)) continue;
-        if (CGRectIsNull(frame) || frame.size.width < 1.0) continue;
-        visible = CGRectIsNull(visible) ? frame : CGRectUnion(visible, frame);
+    if (layout != nil) {
+        for (NSUInteger index = 0; index < slots.count; index++) {
+            // A hidden button can keep its slot when YouTube's node does not reach
+            // it; skip it anyway so the glass fits what is actually drawn.
+            if (index < visible.count && !visible[index].boolValue) continue;
+            id slot = slots[index];
+            if ([objc_getAssociatedObject(slot, YTKACEFullscreenCollapsedKey) boolValue]) continue;
+            CGRect frame;
+            if (!YTKACEFindInLayout(layout, slot, CGPointZero, 0, &frame)) continue;
+            if (CGRectIsNull(frame) || frame.size.width < 1.0) continue;
+            extent = CGRectIsNull(extent) ? frame : CGRectUnion(extent, frame);
+        }
     }
-    if (CGRectIsNull(visible)) return;
-    const CGFloat width = ceil(CGRectGetMaxX(visible) + 8.0);
+    // Some builds lay the bar out in UIKit instead of a Yoga tree. In that case
+    // read the visible buttons' real frames; hidden ones keep their slot there
+    // and must not stretch the glass.
+    if (CGRectIsNull(extent)) {
+        UIView *pillView = YTKACEFullscreenGet(pill, @"view");
+        if (![pillView isKindOfClass:UIView.class]) return;
+        for (NSUInteger index = 0; index < slots.count; index++) {
+            if (index < visible.count && !visible[index].boolValue) continue;
+            id slot = slots[index];
+            if ([objc_getAssociatedObject(slot, YTKACEFullscreenCollapsedKey) boolValue]) continue;
+            UIView *slotView = YTKACEFullscreenGet(slot, @"view");
+            if (![slotView isKindOfClass:UIView.class] || slotView.hidden ||
+                slotView.alpha < 0.05 || slotView.window == nil) continue;
+            CGRect frame = [slotView convertRect:slotView.bounds toView:pillView];
+            if (CGRectIsNull(frame) || frame.size.width < 1.0) continue;
+            extent = CGRectIsNull(extent) ? frame : CGRectUnion(extent, frame);
+        }
+    }
+    if (CGRectIsNull(extent)) return;
+    const CGFloat width = ceil(CGRectGetMaxX(extent) + 8.0);
     if (width < 1.0) return;
     // Already fitted: don't relayout again from inside layoutSubviews.
     YTKACEDimension current = YTKACEFullscreenGetDimension(style, @"width");
@@ -1698,6 +1721,8 @@ static const void *YTKACEFullscreenNativeSlotsKey =
     &YTKACEFullscreenNativeSlotsKey;
 static const void *YTKACEFullscreenNativeSavedKey =
     &YTKACEFullscreenNativeSavedKey;
+static const void *YTKACEFullscreenControlSavedKey =
+    &YTKACEFullscreenControlSavedKey;
 static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide);
 static void YTKACESetFullscreenNativeHidden(UIView *view, BOOL hide);
 
@@ -1765,6 +1790,7 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
     BOOL afterDislike = NO;
     NSUInteger shown = 0;
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *visible = [NSMutableArray array];
     for (NSUInteger index = 0; index < buttons.count; index++) {
         id button = buttons[index];
         NSString *identifier = YTKACEFullscreenID(button);
@@ -1796,12 +1822,13 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
                 YTKACEApplyFullscreenNativeViewState(slotView, hide);
             }
         }
+        [visible addObject:@(!hide)];
         if (!hide) shown++;
     }
     // Nothing left in the pill: hide its glass too, unless YTKACE's buttons use it.
     YTKACEFullscreenLivePill = pill;
     changed |= YTKACEFullscreenCollapse(pill, buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0);
-    YTKACEFullscreenFitPill(pill, slots, shown > 0 && shown < buttons.count);
+    YTKACEFullscreenFitPill(pill, slots, visible, shown > 0 && shown < buttons.count);
     changed |= YTKACEOrderFullscreenPill(pill, slots, keys);
     if (changed) YTKACEFullscreenRelayout(root);
 }
@@ -1832,6 +1859,77 @@ static NSString *YTKACEFullscreenNativeName(UIView *view, BOOL allowLabel) {
 }
 
 
+// The identifier YouTube exposes can sit on the icon inside a button. Hiding
+// only that icon removes the glyph but leaves the control tappable over an
+// empty glass slot, which is the ghost the Remove switches used to leave.
+// Walk up to the smallest ancestor that owns this single button (a UIControl
+// or button-like wrapper below the bar) and hide that too. The bar itself is
+// never touched, so the other buttons and the bar keep working.
+static BOOL YTKACEIsFullscreenBarClass(UIView *view) {
+    NSString *name = NSStringFromClass(view.class);
+    return [name containsString:@"FullscreenActions"] ||
+           [name containsString:@"FullscreenEngagement"];
+}
+
+static NSUInteger YTKACECountFullscreenIDs(UIView *view, int depth) {
+    if (view == nil || depth > 8) return 0;
+    NSUInteger count = [view.accessibilityIdentifier containsString:@"id."] ? 1 : 0;
+    for (UIView *subview in view.subviews) {
+        count += YTKACECountFullscreenIDs(subview, depth + 1);
+    }
+    return count;
+}
+
+static BOOL YTKACEIsButtonHost(UIView *view) {
+    if ([view isKindOfClass:UIControl.class]) return YES;
+    NSString *name = NSStringFromClass(view.class);
+    if ([name containsString:@"Button"]) return YES;
+    return view.gestureRecognizers.count != 0 && view.subviews.count <= 2;
+}
+
+static UIView *YTKACEFullscreenButtonHost(UIView *view) {
+    UIView *host = [view isKindOfClass:UIControl.class] ? view : nil;
+    UIView *current = view.superview;
+    for (NSUInteger depth = 0; current != nil && depth < 10; depth++, current = current.superview) {
+        if (YTKACEIsFullscreenBarClass(current)) break;
+        if (!YTKACEIsButtonHost(current)) continue;
+        // A wrapper that holds more than this one button is a row: hiding it
+        // would take the buttons next to it out as well.
+        if (YTKACECountFullscreenIDs(current, 0) != 1) break;
+        const CGSize size = current.bounds.size;
+        if (size.width <= 1.0 || size.height <= 1.0 || size.width > 220.0 || size.height > 220.0) continue;
+        host = current;
+    }
+    return host;
+}
+
+static void YTKACEApplyFullscreenControlState(UIView *view, BOOL hide) {
+    UIView *control = YTKACEFullscreenButtonHost(view);
+    if (control == nil) return;
+    if (hide) {
+        if (objc_getAssociatedObject(control, YTKACEFullscreenControlSavedKey) == nil) {
+            objc_setAssociatedObject(control, YTKACEFullscreenControlSavedKey,
+                                     @{@"hidden": @(control.hidden),
+                                       @"alpha": @(control.alpha),
+                                       @"interaction": @(control.userInteractionEnabled)},
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        control.hidden = YES;
+        control.alpha = 0.0;
+        control.userInteractionEnabled = NO;
+        control.accessibilityElementsHidden = YES;
+    } else {
+        NSDictionary *saved = objc_getAssociatedObject(control, YTKACEFullscreenControlSavedKey);
+        if (![saved isKindOfClass:NSDictionary.class]) return;
+        control.hidden = [saved[@"hidden"] boolValue];
+        control.alpha = [saved[@"alpha"] doubleValue];
+        control.userInteractionEnabled = [saved[@"interaction"] boolValue];
+        control.accessibilityElementsHidden = NO;
+        objc_setAssociatedObject(control, YTKACEFullscreenControlSavedKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
     if (![view isKindOfClass:UIView.class]) return;
     if (hide) {
@@ -1857,6 +1955,7 @@ static void YTKACEApplyFullscreenNativeViewState(UIView *view, BOOL hide) {
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
+    YTKACEApplyFullscreenControlState(view, hide);
 }
 
 // Hiding the drawn control is not enough: the Elements node behind it keeps

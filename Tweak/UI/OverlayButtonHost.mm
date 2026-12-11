@@ -649,6 +649,17 @@ static void YTKACEPlayerBarSetHidden(UIView *receiver, SEL selector, BOOL hidden
     YTKACEApplyBottomRowAlpha(alpha);
 }
 
+// A button hidden by a Remove switch can keep a frame and an alpha of 0; UIKit
+// still hit-tests alpha-0 views. Treat a transparent view, or one under a
+// transparent ancestor, as gone so the empty glass never runs a hidden action.
+static BOOL YTKACEHitIsInvisible(UIView *view, UIView *bar) {
+    for (UIView *current = view; current != nil; current = current.superview) {
+        if (current.hidden || current.alpha < 0.05) return YES;
+        if (current == bar) break;
+    }
+    return NO;
+}
+
 // YouTube's fullscreen bar can sit over our row there; hand taps on it back.
 static UIView *YTKACEFullscreenActionsHitTest(UIView *receiver, SEL selector, CGPoint point, UIEvent *event) {
     for (UIStackView *stack in YTKACEFullscreenStacks.allObjects) {
@@ -656,9 +667,11 @@ static UIView *YTKACEFullscreenActionsHitTest(UIView *receiver, SEL selector, CG
         UIView *hit = [stack hitTest:[receiver convertPoint:point toView:stack] withEvent:event];
         if (hit != nil && hit != stack) return hit;
     }
-    return OriginalFullscreenActionsHitTest != NULL
+    UIView *hit = OriginalFullscreenActionsHitTest != NULL
         ? ((UIView *(*)(id, SEL, CGPoint, UIEvent *))OriginalFullscreenActionsHitTest)(receiver, selector, point, event)
         : nil;
+    if (hit != nil && hit != receiver && YTKACEHitIsInvisible(hit, receiver)) return nil;
+    return hit;
 }
 
 static BOOL YTKACEStackHasVisibleButton(UIStackView *stack) {
