@@ -7,7 +7,10 @@ Es trabajo de UI, encaja en Designer o en Coder. Dueña la superficie: quien toq
 **Nace de:** `docs/GLASS_MOTION_RULES.md`, que trae los números y su procedencia.
 Esta tarea dice **dónde** se aplican, **cómo** se comprueba y qué no se toca.
 
-**Estado:** no implementado. Las reglas están escritas; el código no las usa.
+**Estado (2026-12-12):** implementado el pulsado en `GlassChrome.mm`
+(`YTKACEAttachPressMotion`, enganchado desde `YTKACEGlassInsideButton` y
+`YTKACEApplyCapsuleGlassToButton`). Pendiente de la grabación en el teléfono y de
+la fila con capturas; la compilación la valida el workflow.
 
 ---
 

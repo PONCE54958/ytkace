@@ -89,7 +89,7 @@ línea base, no por el centro de la vista.
 
 | Zona | Qué se hace |
 |---|---|
-| Botones propios en vidrio (`GlassChrome.mm`, `GlassSheets.mm`, popups del reproductor) | Se les añade el estado pulsado con 90 ms y 0,985 |
+| Botones propios en vidrio (`GlassChrome.mm`, `GlassSheets.mm`, popups del reproductor) | **Hecho:** `YTKACEAttachPressMotion` en `GlassChrome.mm` engancha `TouchDown`/`TouchUp*` una sola vez por control; 90 ms y 0,985 en el botón, 80 ms y 0,96 en el icono. Se aplica desde `YTKACEGlassInsideButton` y `YTKACEApplyCapsuleGlassToButton` (incluye el chip «Cuentas»). Los botones del sistema de YouTube que solo pasan por `YTKACEQuietButton` no se animan. |
 | `Notice.mm` | El aviso aparece con la curva de desplegable; no se le pone escala |
 | Ajustes propios (`Tweak/Settings/`) | **No se toca**: sus muelles de 0,2–0,9 s son de un editor de disposición, no de pulsado de botón. Cambiarlos rompería la sensación de arrastre |
 

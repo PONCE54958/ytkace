@@ -518,6 +518,67 @@ static void YTKACEHideButtonFeedback(UIView *button) {
     }
 }
 
+// Press motion from docs/GLASS_MOTION_RULES.md: 90 ms, 0.985, ease-out; the
+// icon gets 80 ms and 0.96. Attached once per control, and it composes with
+// any transform the button already had instead of replacing it.
+static const void *YTKACEPressAttachedKey = &YTKACEPressAttachedKey;
+static const void *YTKACEPressBaseKey = &YTKACEPressBaseKey;
+static const void *YTKACEPressIconBaseKey = &YTKACEPressIconBaseKey;
+
+static void YTKACEAnimatePress(UIView *view, BOOL pressed, NSTimeInterval duration,
+                               CGFloat scale, const void *baseKey) {
+    if (view == nil) return;
+    NSValue *base = objc_getAssociatedObject(view, baseKey);
+    CGAffineTransform original = base != nil ? base.CGAffineTransformValue : view.transform;
+    if (pressed && base == nil) {
+        objc_setAssociatedObject(view, baseKey, [NSValue valueWithCGAffineTransform:original],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGAffineTransform target = pressed ? CGAffineTransformScale(original, scale, scale) : original;
+    [UIView animateWithDuration:duration
+                          delay:0.0
+                        options:UIViewAnimationOptionCurveEaseOut |
+                                UIViewAnimationOptionBeginFromCurrentState |
+                                UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ view.transform = target; }
+                     completion:^(__unused BOOL finished) {
+        if (!pressed) objc_setAssociatedObject(view, baseKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }];
+}
+
+static void YTKACEPressBegan(UIControl *control) {
+    YTKACEAnimatePress(control, YES, 0.09, 0.985, YTKACEPressBaseKey);
+    YTKACEAnimatePress(control.imageView, YES, 0.08, 0.96, YTKACEPressIconBaseKey);
+}
+
+static void YTKACEPressEnded(UIControl *control) {
+    YTKACEAnimatePress(control, NO, 0.09, 0.985, YTKACEPressBaseKey);
+    YTKACEAnimatePress(control.imageView, NO, 0.08, 0.96, YTKACEPressIconBaseKey);
+}
+
+static void YTKACEAttachPressMotion(UIView *view) {
+    if (![view isKindOfClass:UIControl.class]) return;
+    if ([objc_getAssociatedObject(view, YTKACEPressAttachedKey) boolValue]) return;
+    objc_setAssociatedObject(view, YTKACEPressAttachedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIControl *control = (UIControl *)view;
+    class_addMethod([control class], NSSelectorFromString(@"ytkacePressBegan:"),
+                    (IMP)YTKACEPressBeganIMP, "v@:@");
+    class_addMethod([control class], NSSelectorFromString(@"ytkacePressEnded:"),
+                    (IMP)YTKACEPressEndedIMP, "v@:@");
+    [control addTarget:control action:NSSelectorFromString(@"ytkacePressBegan:")
+      forControlEvents:UIControlEventTouchDown];
+    [control addTarget:control action:NSSelectorFromString(@"ytkacePressEnded:")
+      forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
+                       UIControlEventTouchCancel];
+}
+
+static void YTKACEPressBeganIMP(id self, SEL _cmd, __unused id sender) {
+    YTKACEPressBegan((UIControl *)self);
+}
+static void YTKACEPressEndedIMP(id self, SEL _cmd, __unused id sender) {
+    YTKACEPressEnded((UIControl *)self);
+}
+
 static void YTKACEQuietSystemButton(UIView *button) {
     if (![button isKindOfClass:UIButton.class]) return;
     for (UIView *subview in button.subviews) {
@@ -653,6 +714,7 @@ void YTKACEApplyCapsuleGlassToButton(UIView *button) {
     YTKACEDebugLog(@"acctglass", @"glass on %@ id=%@ label=%@",
                    NSStringFromClass(button.class), button.accessibilityIdentifier,
                    button.accessibilityLabel);
+    YTKACEAttachPressMotion(button);
 }
 
 static NSString *YTKACEAccountTokenText(UIView *view, int depth) {
@@ -773,6 +835,7 @@ static void YTKACEGlassInsideButton(UIView *button, CGFloat side) {
     glass.hidden = NO;
     button.clipsToBounds = NO;
     YTKACEMirrorIcon(button, glass);
+    YTKACEAttachPressMotion(button);
 }
 
 static void YTKACEClearInsideGlass(UIView *button) {
