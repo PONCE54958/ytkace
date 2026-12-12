@@ -1104,6 +1104,8 @@ Richiede il riavvio di YouTube.";
 "On the iPhone Duo, keep videos upright while it's closed." = "Su iPhone Duo, tieni i video in verticale quando è chiuso.";
 "Exit Fullscreen at End" = "Esci dallo schermo intero alla fine";
 "Leave fullscreen when a video ends." = "Esci dallo schermo intero quando un video finisce.";
+"Portrait Fullscreen" = "Schermo intero verticale";
+"Swipe up on the player to go fullscreen without rotating." = "Scorri verso l'alto sul player per lo schermo intero senza ruotare.";
 "Swipe to Seek" = "Scorri per cercare";
 "Swipe left or right on the video to rewind or fast-forward." = "Scorri a sinistra o a destra sul video per tornare indietro o andare avanti.";
 "Button Layout" = "Disposizione pulsanti";

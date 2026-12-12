@@ -1124,6 +1124,8 @@ This requires a YouTube restart to take effect.";
 "On the iPhone Duo, keep videos upright while it's closed." = "On the iPhone Duo, keep videos upright while it's closed.";
 "Exit Fullscreen at End" = "Exit Fullscreen at End";
 "Leave fullscreen when a video ends." = "Leave fullscreen when a video ends.";
+"Portrait Fullscreen" = "Portrait Fullscreen";
+"Swipe up on the player to go fullscreen without rotating." = "Swipe up on the player to go fullscreen without rotating.";
 "Swipe to Seek" = "Swipe to Seek";
 "Swipe left or right on the video to rewind or fast-forward." = "Swipe left or right on the video to rewind or fast-forward.";
 "Button Layout" = "Button Layout";
