@@ -180,6 +180,7 @@ void YTKACERegisterDefaults(void) {
         @"YTKACE.Preference.Glass.Menus": @NO,
         @"YTKACE.Preference.Glass.Notices": @NO,
         @"YTKACE.Preference.Glass.Player": @NO,
+        @"YTKACE.Preference.App.WhatsNew": @YES,
         @"YTKACE.Preference.Glass.PlayerStyle": @0,
         @"YTKACE.Preference.Playback.WiFiQuality": @0,
         @"YTKACE.Preference.Playback.CellularQuality": @0,

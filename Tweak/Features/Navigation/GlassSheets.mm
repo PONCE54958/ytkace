@@ -71,6 +71,79 @@ static BOOL YTKACESheetGlassEnabled(void) {
     return YTKACELiquidGlassAvailable() && YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Menus");
 }
 
+// Save to playlist is the one sheet that mixes its rows: the playlists are
+// one section of Texture cells and "New playlist" is another. Rebuilding it as
+// our own row sheet used to drop that second section (and the create-playlist
+// window with it), so it keeps YouTube's own sheet: every row stays, the native
+// sheet window keeps its drag and stretch, and the panel glass goes behind it.
+static BOOL YTKACETextAsksForPlaylist(NSString *text) {
+    if (text.length == 0) return NO;
+    NSString *lower = text.lowercaseString;
+    for (NSString *needle in @[@"new playlist", @"nueva lista de reproducción", @"nueva lista",
+                               @"create playlist", @"crear lista de reproducción", @"crear lista",
+                               @"save to playlist", @"guardar en una lista", @"guardar en lista",
+                               @"save video to", @"guardar vídeo en", @"guardar video en",
+                               @"save to watch later", @"guardar para ver más tarde",
+                               @"add to playlist", @"añadir a la lista", @"agregar a la lista"]) {
+        if ([lower containsString:needle]) return YES;
+    }
+    return NO;
+}
+
+static BOOL YTKACEControllerHasPlaylistContent(UIViewController *controller) {
+    if (!controller.isViewLoaded) return NO;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:controller.view];
+    NSUInteger visited = 0;
+    while (queue.count != 0 && visited < 700) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if (YTKACETextAsksForPlaylist(view.accessibilityLabel) ||
+            YTKACETextAsksForPlaylist(view.accessibilityIdentifier)) return YES;
+        if ([view isKindOfClass:UILabel.class]) {
+            UILabel *label = (UILabel *)view;
+            if (YTKACETextAsksForPlaylist(label.text) ||
+                YTKACETextAsksForPlaylist(label.attributedText.string)) return YES;
+        }
+        if ([view isKindOfClass:UIButton.class]) {
+            UIButton *button = (UIButton *)view;
+            if (YTKACETextAsksForPlaylist(button.currentTitle) ||
+                YTKACETextAsksForPlaylist(button.titleLabel.text)) return YES;
+        }
+        for (UIView *subview in view.subviews) [queue addObject:subview];
+    }
+    return NO;
+}
+
+// A sheet that asks for typing (create playlist, rename) cannot be rebuilt from
+// its rows: the field would go with it, and a page-sheet conversion fights the
+// keyboard. Leave YouTube's own window alone; only the glass is applied.
+static const void *YTKACEPlaylistSheetAssociation = &YTKACEPlaylistSheetAssociation;
+
+static BOOL YTKACEIsPlaylistSheet(UIViewController *controller) {
+    NSNumber *cached = objc_getAssociatedObject(controller, YTKACEPlaylistSheetAssociation);
+    if (cached != nil) return cached.boolValue;
+    BOOL found = YTKACEControllerHasPlaylistContent(controller);
+    if (found) objc_setAssociatedObject(controller, YTKACEPlaylistSheetAssociation, @YES,
+                                        OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return found;
+}
+
+static BOOL YTKACEControllerHasTextInput(UIViewController *controller) {
+    if (!controller.isViewLoaded) return NO;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:controller.view];
+    NSUInteger visited = 0;
+    while (queue.count != 0 && visited < 700) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if ([view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class] ||
+            [view isKindOfClass:UISearchBar.class]) return YES;
+        for (UIView *subview in view.subviews) [queue addObject:subview];
+    }
+    return NO;
+}
+
 static UIView *YTKACEFindViewOfClass(UIView *root, NSString *name) {
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
     while (queue.count != 0) {
@@ -249,6 +322,29 @@ static void YTKACENarrowNativeSheet(UIViewController *sheet) {
     view.frame = view.frame;
 }
 
+// The playlist rows paint their own solid fill (the section under the header,
+// including "New playlist"); on glass that reads as a box, so clear the row
+// fills and let the panel's glass show through.
+static void YTKACEClearPlaylistRowFills(UIView *view, NSInteger depth) {
+    if (depth > 14) return;
+    for (UIView *subview in view.subviews) {
+        NSString *name = NSStringFromClass(subview.class);
+        BOOL rowLike = [subview isKindOfClass:UIButton.class] ||
+            [name isEqualToString:@"YTSpacerButton"] ||
+            ([name hasPrefix:@"_AS"] && CGRectGetHeight(subview.bounds) <= 120.0);
+        if (rowLike && YTKACEColorIsSolid(subview.backgroundColor)) {
+            id node = nil;
+            @try { node = [subview valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+            if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
+            } else {
+                subview.backgroundColor = UIColor.clearColor;
+            }
+        }
+        YTKACEClearPlaylistRowFills(subview, depth + 1);
+    }
+}
+
 static void YTKACEFitNativeSheet(UIViewController *sheet) {
     YTKACENarrowNativeSheet(sheet);
     SEL dimmingGetter = NSSelectorFromString(@"dimmingView");
@@ -318,6 +414,7 @@ static void YTKACEFitNativeSheet(UIViewController *sheet) {
         }
         [fills addObjectsFromArray:view.subviews];
     }
+    if (YTKACEIsPlaylistSheet(sheet)) YTKACEClearPlaylistRowFills(sheet.view, 0);
     // YouTube's own grabber: the native sheet has one.
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithArray:panel.subviews];
     while (queue.count != 0) {
@@ -363,6 +460,7 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
         [sheet loadViewIfNeeded];
         [sheet.view setNeedsLayout];
         [sheet.view layoutIfNeeded];
+        if (YTKACEControllerHasTextInput(sheet)) return NO;
         if (YTKACESheetPanel(sheet) == nil) return NO;
         YTKACEYouTubeSheetWidth(sheet);
         sheet.transitioningDelegate = nil;
@@ -2081,6 +2179,13 @@ static BOOL YTKACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
     [controller loadViewIfNeeded];
     [controller.view setNeedsLayout];
     [controller.view layoutIfNeeded];
+    if (YTKACEIsPlaylistSheet(controller) || YTKACEControllerHasTextInput(controller)) {
+        YTKACEDebugLog(@"sheetplaylist", @"keep YouTube's sheet %@ input=%d playlist=%d",
+                       NSStringFromClass(controller.class),
+                       YTKACEControllerHasTextInput(controller),
+                       YTKACEIsPlaylistSheet(controller));
+        return NO;
+    }
     if (YTKACESortedRows(controller.view, NO).count == 0) return NO;
     const BOOL ownSheet = YTKACEOwnSheetPresenting();
     controller.view.alpha = 0.0;
