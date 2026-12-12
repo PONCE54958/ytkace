@@ -2397,7 +2397,9 @@ static NSDictionary *YTKACEGeneralDefinition(void) {
             YTKACEToggleDetail(@"Skip Age Gate", @"Skip the age check screen. Some videos may still be blocked.",
                                @"YTKACE.Preference.Content.AgeGateBypass"),
             YTKACEToggleDetail(@"Update Alerts", @"Checks GitHub once a day for a new YTKACE version.",
-                               @"YTKACE.Preference.App.UpdateAlerts")
+                               @"YTKACE.Preference.App.UpdateAlerts"),
+            YTKACEToggleDetail(@"What's New", @"Shows the release notes once after each YTKACE update.",
+                               @"YTKACE.Preference.App.WhatsNew")
         ]
     ], @[YTKACELocalized(@"LANGUAGE"), YTKACELocalized(@"APPEARANCE"), YTKACELocalized(@"SHARING & EXTRAS"),
          YTKACELocalized(@"PRIVACY & PROMPTS")]);

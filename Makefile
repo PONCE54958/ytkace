@@ -84,6 +84,7 @@ YTKACE_FILES = \
 	Tweak/Features/Compatibility/CastCompatibility.mm \
 	Tweak/Features/Onboarding/FirstLaunch.mm \
 	Tweak/Features/Onboarding/UpdateCheck.mm \
+	Tweak/Features/Onboarding/WhatsNew.mm \
 	Tweak/Features/Navigation/TabBarHooks.mm \
 	Tweak/Features/Navigation/DuoTabBar.mm \
 	Vendor/DuoKit/DuoKit.m \
@@ -128,6 +129,8 @@ YTKACE_FILES = \
 YTKACE_CFLAGS = -fobjc-arc -Wall -Wextra -Werror=return-type
 YTKACE_CFLAGS += -DYTKACE_COMBINED_SABR=1
 YTKACE_CFLAGS += -DYTKACE_VERSION_STRING=\"$(shell awk '/^Version:/ {print $$2}' $(THEOS_PROJECT_DIR)/control)\"
+YTKACE_BUILD_STRING ?= $(shell git -C $(THEOS_PROJECT_DIR) rev-parse --short HEAD 2>/dev/null || echo dev)
+YTKACE_CFLAGS += -DYTKACE_BUILD_STRING=\"$(YTKACE_BUILD_STRING)\"
 YTKACE_CFLAGS += -Wno-module-import-in-extern-c
 YTKACE_CFLAGS += -I$(THEOS_PROJECT_DIR)/Vendor/FFmpeg/include
 YTKACE_CFLAGS += -I$(THEOS_PROJECT_DIR)/Vendor/DuoKit

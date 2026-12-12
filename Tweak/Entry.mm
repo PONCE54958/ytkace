@@ -12,6 +12,7 @@
 #endif
 
 NSString * const YTKACEVersion = @YTKACE_VERSION_STRING;
+NSString * const YTKACEBuild = @YTKACE_BUILD_STRING;
 
 static void YTKACEInstallModules(void) {
     YTKACEInstallSideloadCompatibilityHooks();
@@ -60,6 +61,7 @@ static void YTKACEInstallModules(void) {
     YTKACEInstallHLSPlaybackHooks();
     YTKACEInstallTVPlaybackHooks();
     YTKACEInstallUpdateCheck();
+    YTKACEInstallWhatsNew();
     YTKACEInstallShortsHooks();
     YTKACEInstallShortsFeedFilterHooks();
     YTKACEInstallTabBarHooks();

@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 void YTKACERouteSpeedMenuItem(id _Nullable renderers, id _Nullable actions, UIView *_Nullable view, id _Nullable responder);
 
 FOUNDATION_EXPORT NSString * const YTKACEVersion;
+FOUNDATION_EXPORT NSString * const YTKACEBuild;
 
 void YTKACEInstallAdsHooks(void);
 NSArray *YTKACEFilterAdSections(NSArray *sections);
@@ -94,6 +95,7 @@ void YTKACEInstallStreamingHooks(void);
 void YTKACEInstallHLSPlaybackHooks(void);
 void YTKACEInstallTVPlaybackHooks(void);
 void YTKACEInstallUpdateCheck(void);
+void YTKACEInstallWhatsNew(void);
 BOOL YTKACETVPlaybackEnabled(void);
 void YTKACETVPrefetch(NSString * _Nullable videoID);
 NSURLRequest * _Nullable YTKACETVRewriteStreamRequest(NSURLRequest * _Nullable request, NSData * _Nullable rawBody);

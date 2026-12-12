@@ -151,6 +151,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v8
         with:
@@ -178,8 +180,19 @@ jobs:
           fi
           tag="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_RUN_NUMBER}"
           echo "Creating release $tag"
+          previous="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          changes=""
+          if [[ -n "$previous" ]]; then
+            changes="$(git log --pretty=format:'- %s' "$previous..HEAD" | head -40)"
+          fi
+          if [[ -z "$changes" ]]; then
+            changes="- Improvements and fixes."
+          fi
           notes="$(cat <<EOF
           Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA}.
+
+          ## What's New
+          ${changes}
 
           - Tweak: YTKACE ${version}
           - YouTube base: ${base}
