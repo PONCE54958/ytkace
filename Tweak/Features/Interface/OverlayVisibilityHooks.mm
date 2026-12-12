@@ -1747,6 +1747,60 @@ static NSArray<NSString *> *YTKACEFullscreenButtonNames(void) {
     return names;
 }
 
+// The capsule can be a UIKit effect view behind the pill, not a Yoga child:
+// collapsing the nodes then leaves the glass on screen at the old width. When
+// the bar is empty, hide those views directly; restore them from the snapshot
+// when a button comes back.
+static const void *YTKACEFullscreenEmptyViewsKey = &YTKACEFullscreenEmptyViewsKey;
+static const void *YTKACEFullscreenEmptySavedKey = &YTKACEFullscreenEmptySavedKey;
+
+static BOOL YTKACEFullscreenGlassView(UIView *view) {
+    if ([view isKindOfClass:UIVisualEffectView.class]) return YES;
+    NSString *name = NSStringFromClass(view.class).lowercaseString;
+    return [name containsString:@"glass"] || [name containsString:@"frosted"];
+}
+
+static void YTKACEFullscreenCollectGlass(UIView *view, NSMutableArray<UIView *> *found, int depth) {
+    if (view == nil || depth > 10) return;
+    if (YTKACEFullscreenGlassView(view)) [found addObject:view];
+    for (UIView *subview in view.subviews) YTKACEFullscreenCollectGlass(subview, found, depth + 1);
+}
+
+static void YTKACEFullscreenSweepEmptyGlass(UIView *bar, id pill, BOOL hide) {
+    NSMutableArray<UIView *> *saved = objc_getAssociatedObject(bar, YTKACEFullscreenEmptyViewsKey);
+    if (!hide) {
+        for (UIView *view in saved) {
+            NSDictionary *state = objc_getAssociatedObject(view, YTKACEFullscreenEmptySavedKey);
+            if (![state isKindOfClass:NSDictionary.class]) continue;
+            view.hidden = [state[@"hidden"] boolValue];
+            view.alpha = [state[@"alpha"] doubleValue];
+            objc_setAssociatedObject(view, YTKACEFullscreenEmptySavedKey, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        objc_setAssociatedObject(bar, YTKACEFullscreenEmptyViewsKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if ([saved isKindOfClass:NSMutableArray.class]) return;
+    saved = [NSMutableArray array];
+    NSMutableArray<UIView *> *found = [NSMutableArray array];
+    YTKACEFullscreenCollectGlass(bar, found, 0);
+    UIView *pillView = YTKACEFullscreenGet(pill, @"view");
+    if ([pillView isKindOfClass:UIView.class]) [found addObject:pillView];
+    for (UIView *view in found) {
+        if (view.hidden && view.alpha < 0.05) continue;
+        objc_setAssociatedObject(view, YTKACEFullscreenEmptySavedKey,
+                                 @{@"hidden": @(view.hidden), @"alpha": @(view.alpha)},
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        view.hidden = YES;
+        view.alpha = 0.0;
+        [saved addObject:view];
+    }
+    objc_setAssociatedObject(bar, YTKACEFullscreenEmptyViewsKey, saved,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    YTKACEDebugLog(@"fsbar", @"hid %lu leftover glass views", (unsigned long)saved.count);
+}
+
 static void YTKACEApplyFullscreenBar(UIView *bar) {
     id root = nil;
     for (UIView *subview in bar.subviews) {
@@ -1851,6 +1905,10 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
     }
     if (!emptyBar) YTKACEFullscreenFitPill(pill, slots, visible, shown > 0 && shown < buttons.count);
     changed |= YTKACEOrderFullscreenPill(pill, slots, keys);
+    // With custom YTKACE buttons the pill is theirs; only sweep when the bar is
+    // really empty.
+    const BOOL sweepGlass = emptyBar && YTKACEFullscreenGroups.count == 0;
+    YTKACEFullscreenSweepEmptyGlass(bar, pill, sweepGlass);
     if (changed) YTKACEFullscreenRelayout(root);
 }
 
