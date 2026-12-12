@@ -397,8 +397,8 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (void)setIslandExpanded:(BOOL)expanded {
-    if (self.islandExpanded == expanded) return;
-    self.islandExpanded = expanded;
+    if (_islandExpanded == expanded) return;
+    _islandExpanded = expanded;
     UIWindow *window = YTKACEGlobalWindow();
     if (window == nil || self.card.superview != window) return;
     CGRect frame = [self islandFrameInArea:[self allowedAreaInWindow:window] window:window];
