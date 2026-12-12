@@ -11,6 +11,11 @@
 
 static NSString * const YTKACEMiniSizeKey = @"YTKACE.Library.MiniPlayerSize";
 static NSString * const YTKACEMiniCornerKey = @"YTKACE.Library.MiniPlayerCorner";
+static NSString * const YTKACEIslandKey = @"YTKACE.Preference.Downloads.DynamicIsland";
+
+static BOOL YTKACEIslandEnabled(void) {
+    return YTKACEFeatureEnabled(YTKACEIslandKey);
+}
 
 
 @interface YTKACEMiniProgressView : UIView
@@ -158,6 +163,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 @property(nonatomic, strong) CAGradientLayer *shade;
 @property(nonatomic, strong) UIButton *playButton;
 @property(nonatomic, strong) UIButton *closeButton;
+@property(nonatomic, strong) UIButton *collapseButton;
 @property(nonatomic, strong) YTKACEMiniProgressView *progressView;
 @property(nonatomic, strong) NSTimer *positionTimer;
 @property(nonatomic, assign) BOOL interacting;
@@ -165,6 +171,8 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 @property(nonatomic, assign) BOOL audio;
 @property(nonatomic, assign) BOOL videoAttached;
 @property(nonatomic, assign) BOOL fullPlayerHiding;
+@property(nonatomic, assign) BOOL island;
+@property(nonatomic, assign) BOOL islandExpanded;
 @property(nonatomic, assign) CGFloat baseSize;
 @property(nonatomic, assign) CGFloat pinchStartSize;
 @property(nonatomic, assign) NSInteger corner;
@@ -257,6 +265,8 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     [self.content addSubview:self.playButton];
     self.closeButton = YTKACEMiniButton(@"xmark", 14.0, self, @selector(closePlayback));
     [self.content addSubview:self.closeButton];
+    self.collapseButton = YTKACEMiniButton(@"chevron.down", 13.0, self, @selector(collapseIsland));
+    [self.content addSubview:self.collapseButton];
 
     self.progressView = [YTKACEMiniProgressView new];
     self.progressView.backgroundColor = UIColor.clearColor;
@@ -264,7 +274,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     [self.content addSubview:self.progressView];
 
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
-        initWithTarget:self action:@selector(openPlayer)];
+        initWithTarget:self action:@selector(handleTap)];
     tap.delegate = self;
     [self.card addGestureRecognizer:tap];
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
@@ -336,21 +346,76 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (void)applyFrame:(CGRect)frame {
+    const BOOL island = YTKACEIslandEnabled() && self.island;
+    const BOOL collapsed = island && !self.islandExpanded;
+    CGFloat radius = collapsed ? CGRectGetHeight(frame) * 0.5 : (island ? 22.0 : 12.0);
     self.card.bounds = CGRectMake(0.0, 0.0, frame.size.width, frame.size.height);
     self.card.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
     self.content.frame = self.card.bounds;
+    self.content.layer.cornerRadius = radius;
     self.card.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.card.bounds
-                                                            cornerRadius:12.0].CGPath;
+                                                            cornerRadius:radius].CGPath;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.shade.frame = self.content.bounds;
     [CATransaction commit];
     CGFloat width = frame.size.width;
     CGFloat height = frame.size.height;
-    self.closeButton.frame = CGRectMake(width - 38.0, 2.0, 36.0, 36.0);
-    self.playButton.frame = CGRectMake(2.0, height - 40.0, 38.0, 36.0);
+    if (collapsed) {
+        self.closeButton.hidden = YES;
+        self.collapseButton.hidden = YES;
+        self.playButton.frame = CGRectMake(width - 40.0, (height - 36.0) * 0.5, 36.0, 36.0);
+    } else {
+        self.closeButton.hidden = NO;
+        self.collapseButton.hidden = !island;
+        self.closeButton.frame = CGRectMake(width - 38.0, 2.0, 36.0, 36.0);
+        self.collapseButton.frame = CGRectMake(width - 70.0, 3.0, 34.0, 34.0);
+        self.playButton.frame = CGRectMake(2.0, height - 40.0, 38.0, 36.0);
+    }
     self.progressView.frame = CGRectMake(0.0, height - 3.0, width, 3.0);
     [self updateProgress];
+}
+
+- (CGRect)islandFrameInArea:(CGRect)area window:(UIWindow *)window {
+    const CGFloat margin = 10.0;
+    if (!self.islandExpanded) {
+        CGFloat width = MIN(176.0, CGRectGetWidth(area) - margin * 2.0);
+        width = MAX(120.0, width);
+        CGFloat height = 40.0;
+        CGFloat x = CGRectGetMidX(window.bounds) - width * 0.5;
+        CGFloat y = MAX(window.safeAreaInsets.top + 6.0, margin);
+        return CGRectMake(x, y, width, height);
+    }
+    CGSize size = [self cardSizeInArea:area];
+    CGFloat x = CGRectGetMidX(window.bounds) - size.width * 0.5;
+    CGFloat y = MAX(window.safeAreaInsets.top + 6.0, margin);
+    return CGRectMake(x, y, size.width, size.height);
+}
+
+- (void)setIslandExpanded:(BOOL)expanded {
+    if (self.islandExpanded == expanded) return;
+    self.islandExpanded = expanded;
+    UIWindow *window = YTKACEGlobalWindow();
+    if (window == nil || self.card.superview != window) return;
+    CGRect frame = [self islandFrameInArea:[self allowedAreaInWindow:window] window:window];
+    [UIView animateWithDuration:0.45 delay:0.0 usingSpringWithDamping:0.82
+          initialSpringVelocity:0.4
+                        options:UIViewAnimationOptionAllowUserInteraction |
+                                UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{ [self applyFrame:frame]; }
+                     completion:nil];
+}
+
+- (void)handleTap {
+    if (YTKACEIslandEnabled() && self.island && !self.islandExpanded) {
+        [self setIslandExpanded:YES];
+        return;
+    }
+    [self openPlayer];
+}
+
+- (void)collapseIsland {
+    [self setIslandExpanded:NO];
 }
 
 - (void)updateProgress {
@@ -379,6 +444,11 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     [self updateVideoAttachment:!hidden || self.fullPlayerHiding];
     if (hidden || self.interacting) return;
     CGRect area = [self allowedAreaInWindow:window];
+    self.island = YTKACEIslandEnabled();
+    if (self.island) {
+        [self applyFrame:[self islandFrameInArea:area window:window]];
+        return;
+    }
     [self applyFrame:[self frameForCorner:self.corner
                                      size:[self cardSizeInArea:area] area:area]];
 }
@@ -409,6 +479,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     if (window == nil || URL == nil) return CGRectNull;
     self.audio = [URL.path containsString:@"/Downloads/Audio/"];
     CGRect area = [self allowedAreaInWindow:window];
+    if (YTKACEIslandEnabled()) {
+        self.island = YES;
+        return [self islandFrameInArea:area window:window];
+    }
     return [self frameForCorner:self.corner size:[self cardSizeInArea:area] area:area];
 }
 
@@ -432,6 +506,18 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     }
     CGPoint velocity = [gesture velocityInView:window];
     CGRect area = [self allowedAreaInWindow:window];
+    if (YTKACEIslandEnabled() && self.island) {
+        CGPoint translation = [gesture translationInView:window];
+        BOOL expand = translation.y < -30.0 || velocity.y < -450.0;
+        BOOL collapse = translation.y > 30.0 || velocity.y > 450.0;
+        if (expand && !self.islandExpanded) {
+            [self setIslandExpanded:YES];
+        } else if (collapse && self.islandExpanded) {
+            [self setIslandExpanded:NO];
+        }
+        self.interacting = NO;
+        return;
+    }
     CGPoint projected = CGPointMake(self.card.center.x + velocity.x * 0.18,
                                     self.card.center.y + velocity.y * 0.18);
     CGFloat halfWidth = CGRectGetWidth(self.card.bounds) * 0.5;
@@ -459,7 +545,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 
 - (void)handlePinch:(UIPinchGestureRecognizer *)gesture {
     UIWindow *window = self.card.window;
-    if (window == nil) return;
+    if (window == nil || (YTKACEIslandEnabled() && self.island)) return;
     CGRect area = [self allowedAreaInWindow:window];
     if (gesture.state == UIGestureRecognizerStateBegan) {
         self.interacting = YES;
@@ -531,6 +617,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
         [self.card removeFromSuperview];
         [self.positionTimer invalidate];
         self.positionTimer = nil;
+        self.islandExpanded = NO;
         [self updateVideoAttachment:NO];
         return;
     }
@@ -542,6 +629,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     }
     [window bringSubviewToFront:self.card];
     self.audio = [URL.path containsString:@"/Downloads/Audio/"];
+    self.island = YTKACEIslandEnabled();
     self.artworkView.hidden = !self.audio;
     self.artworkView.image = self.audio ? YTKACEMediaArtworkImage(URL) : nil;
     UIImageSymbolConfiguration *configuration =
