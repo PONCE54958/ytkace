@@ -706,7 +706,9 @@ void YTKACEApplyCapsuleGlassToButton(UIView *button) {
         if (subview == glass || [subview isKindOfClass:UILabel.class] ||
             [subview isKindOfClass:UIImageView.class]) continue;
         CGColorRef fill = subview.layer.backgroundColor;
-        if (subview.backgroundColor.alpha > 0.01 || (fill != NULL && CGColorGetAlpha(fill) > 0.01)) {
+        CGFloat backgroundAlpha = subview.backgroundColor != nil
+            ? CGColorGetAlpha(subview.backgroundColor.CGColor) : 0.0;
+        if (backgroundAlpha > 0.01 || (fill != NULL && CGColorGetAlpha(fill) > 0.01)) {
             subview.backgroundColor = UIColor.clearColor;
             subview.layer.backgroundColor = UIColor.clearColor.CGColor;
         }
