@@ -49,7 +49,7 @@ static NSString *YTKACEWhatsNewFormat(NSString *body) {
 static void YTKACEWhatsNewPresent(NSString *notes, NSInteger attempt) {
     NSString *title = YTKACELocalized(@"What's New");
     NSString *message = notes.length != 0 ? notes : YTKACEWhatsNewFallback();
-    if (YTKACEShowYouTubeConfirmation(title, message, YTKACELocalized(@"Continue"), nil)) {
+    if (YTKACEShowYouTubeConfirmation(title, message, YTKACELocalized(@"Continue"), ^{})) {
         [NSUserDefaults.standardUserDefaults setObject:YTKACEBuild
                                                 forKey:YTKACEWhatsNewBuildKey];
         YTKACEDebugLog(@"whatsnew", @"showed notes for %@", YTKACEBuild);
@@ -89,7 +89,7 @@ static void YTKACEFetchWhatsNew(void) {
             id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
             if ([parsed isKindOfClass:NSArray.class]) releases = parsed;
         }
-        NSString *notes = nil;
+        __block NSString *notes = nil;
         for (NSDictionary *release in releases) {
             if (![release isKindOfClass:NSDictionary.class]) continue;
             NSString *body = release[@"body"];
