@@ -177,6 +177,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 @property(nonatomic, assign) CGFloat pinchStartSize;
 @property(nonatomic, assign) NSInteger corner;
 @property(nonatomic, assign) CGPoint panStartCenter;
+- (void)handleTap;
+- (void)collapseIsland;
+- (void)setIslandExpanded:(BOOL)expanded;
+- (CGRect)islandFrameInArea:(CGRect)area window:(UIWindow *)window;
 @end
 
 @implementation YTKACEGlobalDownloadMiniPlayer
