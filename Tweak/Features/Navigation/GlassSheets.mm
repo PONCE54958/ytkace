@@ -24,6 +24,24 @@ static IMP OriginalEngagementPanelLayout;
 // The AI "summary / ask" panel opens as an engagement panel, not as one of
 // YouTube's bottom sheets, so it never went through the sheet glass. Its
 // content is recognised by the spark/gemini icon or by the summary/ask labels.
+static BOOL YTKACEPanelNodeIsAI(UIView *view) {
+    if (view == nil) return NO;
+    NSMutableString *token = [NSMutableString stringWithString:NSStringFromClass(view.class)];
+    if (view.accessibilityIdentifier.length != 0) [token appendFormat:@" %@", view.accessibilityIdentifier];
+    if (view.accessibilityLabel.length != 0) [token appendFormat:@" %@", view.accessibilityLabel];
+    if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length != 0) {
+        [token appendFormat:@" %@", ((UILabel *)view).text];
+    }
+    NSString *lower = token.lowercaseString;
+    for (NSString *needle in @[@"gemini", @"spark", @"summar", @"resum", @"ai_summary",
+                               @"aisummary", @"ask_about", @"askabout", @"ask video",
+                               @"preguntar", @"pregunta sobre"]) {
+        if ([lower containsString:needle]) return YES;
+    }
+    NSString *icon = YTKACEElementIconName(view).lowercaseString;
+    return [icon containsString:@"spark"] || [icon containsString:@"gemini"];
+}
+
 static BOOL YTKACEPanelHasAIContent(UIView *view, int depth) {
     if (view == nil || depth > 12) return NO;
     NSMutableString *token = [NSMutableString stringWithString:NSStringFromClass(view.class)];
@@ -455,6 +473,32 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
     sheet.backgroundColor = UIColor.clearColor;
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
+}
+
+// The AI panel leaves through a navigation controller the manager creates, not
+// always through YTEngagementPanelView. Find the spark/Ask content in the
+// controller's tree and put the glass on its panel-sized ancestor.
+void YTKACEApplyAIGlassToView(UIView *root) {
+    if (root == nil || !YTKACESheetGlassEnabled()) return;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    NSUInteger visited = 0;
+    while (queue.count != 0 && visited < 400) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if (YTKACEPanelNodeIsAI(view)) {
+            for (UIView *candidate = view; candidate != nil; candidate = candidate.superview) {
+                const CGSize size = candidate.bounds.size;
+                if (candidate.window == nil || size.width < 220.0 || size.height < 180.0) continue;
+                YTKACEDebugLog(@"aipanel", @"fallback glass on %@ %.0fx%.0f",
+                               NSStringFromClass(candidate.class),
+                               size.width, size.height);
+                YTKACEApplyPanelGlass(candidate, 24.0);
+                return;
+            }
+        }
+        for (UIView *subview in view.subviews) [queue addObject:subview];
+    }
 }
 
 static BOOL YTKACEEngagementPanelApply(UIView *panel) {

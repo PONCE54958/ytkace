@@ -640,21 +640,48 @@ void YTKACEApplyCapsuleGlassToButton(UIView *button) {
     YTKACEQuietSystemButton(button);
     button.backgroundColor = UIColor.clearColor;
     button.layer.backgroundColor = UIColor.clearColor.CGColor;
+    // A container behind the label can draw its own solid capsule over ours.
+    for (UIView *subview in button.subviews) {
+        if (subview == glass || [subview isKindOfClass:UILabel.class] ||
+            [subview isKindOfClass:UIImageView.class]) continue;
+        CGColorRef fill = subview.layer.backgroundColor;
+        if (subview.backgroundColor.alpha > 0.01 || (fill != NULL && CGColorGetAlpha(fill) > 0.01)) {
+            subview.backgroundColor = UIColor.clearColor;
+            subview.layer.backgroundColor = UIColor.clearColor.CGColor;
+        }
+    }
     YTKACEDebugLog(@"acctglass", @"glass on %@ id=%@ label=%@",
                    NSStringFromClass(button.class), button.accessibilityIdentifier,
                    button.accessibilityLabel);
 }
 
-static BOOL YTKACEAccountButtonToken(UIView *view) {
+static NSString *YTKACEAccountTokenText(UIView *view, int depth) {
     NSMutableString *token = [NSMutableString stringWithString:NSStringFromClass(view.class)];
     if (view.accessibilityIdentifier.length != 0) [token appendFormat:@" %@", view.accessibilityIdentifier];
     if (view.accessibilityLabel.length != 0) [token appendFormat:@" %@", view.accessibilityLabel];
+    if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length != 0) {
+        [token appendFormat:@" %@", ((UILabel *)view).text];
+    }
     if ([view isKindOfClass:UIButton.class] && ((UIButton *)view).titleLabel.text.length != 0) {
         [token appendFormat:@" %@", ((UIButton *)view).titleLabel.text];
     }
-    NSString *lower = token.lowercaseString;
+    // The chip's visible text sits in a label inside it; the button itself may
+    // have no label of its own.
+    if (depth < 3) {
+        for (UIView *subview in view.subviews) {
+            if (subview.hidden || subview.alpha < 0.05) continue;
+            NSString *text = YTKACEAccountTokenText(subview, depth + 1);
+            if (text.length != 0) [token appendFormat:@" %@", text];
+        }
+    }
+    return token;
+}
+
+static BOOL YTKACEAccountTokenInText(NSString *text) {
+    NSString *lower = text.lowercaseString;
     for (NSString *needle in @[@"cuentas", @"accounts", @"account_button", @"accountbutton",
-                               @"switch account", @"cambiar de cuenta", @"konten", @"comptes",
+                               @"accountchip", @"account_chip", @"switch account",
+                               @"cambiar de cuenta", @"konten", @"comptes",
                                @"contas", @"conti ", @"アカウント", @"계정", @"帐号", @"حساب",
                                @"аккаунт", @"hesap"]) {
         if ([lower containsString:needle]) return YES;
@@ -662,8 +689,43 @@ static BOOL YTKACEAccountButtonToken(UIView *view) {
     return NO;
 }
 
+static BOOL YTKACEAccountButtonToken(UIView *view) {
+    return YTKACEAccountTokenInText(YTKACEAccountTokenText(view, 0));
+}
+
+static BOOL YTKACEAccountIsChip(UIView *view) {
+    if ([view isKindOfClass:UIControl.class]) return YES;
+    if ([NSStringFromClass(view.class).lowercaseString containsString:@"button"]) return YES;
+    if (view.gestureRecognizers.count != 0) return YES;
+    return NO;
+}
+
+// Containers (library/header cells) can own the chip, so walk them and put the
+// glass on the chip itself, never on the cell.
+static void YTKACEScanAccountGlass(UIView *view, int depth) {
+    if (view == nil || depth > 7 || view.hidden || view.alpha < 0.05) return;
+    if (YTKACEAccountIsChip(view) && !CGRectIsEmpty(view.bounds) &&
+        CGRectGetWidth(view.bounds) >= 24.0 && CGRectGetHeight(view.bounds) <= 120.0 &&
+        YTKACEAccountButtonToken(view)) {
+        YTKACEApplyCapsuleGlassToButton(view);
+        return;
+    }
+    for (UIView *subview in view.subviews) YTKACEScanAccountGlass(subview, depth + 1);
+}
+
 void YTKACEApplyAccountButtonGlass(UIView *view) {
-    if (YTKACEAccountButtonToken(view)) YTKACEApplyCapsuleGlassToButton(view);
+    if (view == nil) return;
+    if (YTKACEAccountIsChip(view) && YTKACEAccountButtonToken(view)) {
+        YTKACEApplyCapsuleGlassToButton(view);
+        return;
+    }
+    YTKACEScanAccountGlass(view, 0);
+}
+
+static IMP OriginalCellLayout;
+static void YTKACECellLayout(UIView *receiver, SEL selector) {
+    if (OriginalCellLayout != NULL) ((void (*)(id, SEL))OriginalCellLayout)(receiver, selector);
+    YTKACEScanAccountGlass(receiver, 0);
 }
 
 static void YTKACEQTMLightLayout(UIView *receiver, SEL selector) {
@@ -1002,6 +1064,8 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
                               (IMP)YTKACEQTMTouchesBegan, &OriginalQTMTouchesBegan);
     YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"layoutSubviews",
                               (IMP)YTKACEQTMLightLayout, &OriginalQTMLightLayout);
+    YTKACEInstallInstanceHook(@"UICollectionViewCell", @"layoutSubviews",
+                              (IMP)YTKACECellLayout, &OriginalCellLayout);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToWindow",
                               (IMP)YTKACETopMoveToWindow, &OriginalTopMoveToWindow);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToSuperview",

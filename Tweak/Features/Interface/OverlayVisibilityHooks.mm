@@ -1382,13 +1382,14 @@ static void YTKACEFullscreenFitPill(id pill, NSArray *slots, NSArray<NSNumber *>
     id style = YTKACEFullscreenGet(pill, @"style");
     if (style == nil) return;
 
-    // The pill's first non-slot child is its glass background.
-    id glass = nil;
-    for (id child in YTKACEFullscreenChildren(pill)) {
-        if (![slots containsObject:child]) { glass = child; break; }
-    }
+    // Every non-slot child of the pill is part of its glass/background. Fit all
+    // of them, not just the first: when YouTube adds more than one layer (or the
+    // order changes) fitting only one left the other at the old width, which is
+    // the empty capsule the Remove switches used to leave.
     NSMutableArray *targets = [NSMutableArray arrayWithObject:pill];
-    if (glass != nil) [targets addObject:glass];
+    for (id child in YTKACEFullscreenChildren(pill)) {
+        if (![slots containsObject:child]) [targets addObject:child];
+    }
 
     NSMapTable *saved = objc_getAssociatedObject(pill, YTKACEFullscreenPillWidthsKey);
     if (!shrink) {
@@ -1825,18 +1826,29 @@ static void YTKACEApplyFullscreenBar(UIView *bar) {
         [visible addObject:@(!hide)];
         if (!hide) shown++;
     }
-    // Nothing left in the pill: hide it and its glass too, unless YTKACE's
-    // buttons use the pill. The glass is a node next to the buttons, so
-    // collapsing only the pill left the capsule on screen with the width of the
-    // last visible button, looking like a hidden button was still there.
+    // Nothing left in the pill: hide the pill and every glass/background node
+    // around it. The glass is a separate node, and YouTube can keep a slot for
+    // a button we never got to name, so "no names left in Settings" also counts
+    // as empty: otherwise that invisible slot is exactly the gap the liquid
+    // glass wraps.
     YTKACEFullscreenLivePill = pill;
-    const BOOL emptyBar = buttons.count != 0 && shown == 0 && YTKACEFullscreenGroups.count == 0;
-    changed |= YTKACEFullscreenCollapse(pill, emptyBar);
-    id pillGlass = nil;
-    for (id child in YTKACEFullscreenChildren(pill)) {
-        if (![slots containsObject:child]) { pillGlass = child; break; }
+    BOOL allNamedHidden = YES;
+    for (NSString *name in YTKACEFullscreenButtonNames()) {
+        if (!YTKACEFullscreenButtonHidden(name)) { allNamedHidden = NO; break; }
     }
-    if (pillGlass != nil) changed |= YTKACEFullscreenCollapse(pillGlass, emptyBar);
+    const BOOL emptyBar = buttons.count != 0 && (shown == 0 || allNamedHidden);
+    NSMutableArray *glassNodes = [NSMutableArray array];
+    for (id child in YTKACEFullscreenChildren(pill)) {
+        if (![slots containsObject:child]) [glassNodes addObject:child];
+    }
+    if (emptyBar) {
+        YTKACEDebugLog(@"fsbar", @"empty bar: %lu buttons, %lu glass nodes",
+                       (unsigned long)buttons.count, (unsigned long)glassNodes.count);
+    }
+    changed |= YTKACEFullscreenCollapse(pill, emptyBar);
+    for (id glassNode in glassNodes) {
+        changed |= YTKACEFullscreenCollapse(glassNode, emptyBar);
+    }
     if (!emptyBar) YTKACEFullscreenFitPill(pill, slots, visible, shown > 0 && shown < buttons.count);
     changed |= YTKACEOrderFullscreenPill(pill, slots, keys);
     if (changed) YTKACEFullscreenRelayout(root);
@@ -2194,7 +2206,20 @@ static id YTKACECreatePanelNavigation(id self, SEL _cmd, id command, id parent, 
         YTKACEDebugLog(@"products", @"blocked products panel");
         return nil;
     }
-    return ((id (*)(id, SEL, id, id, id))OriginalCreatePanelNavigation)(self, _cmd, command, parent, delegate);
+    id navigation = ((id (*)(id, SEL, id, id, id))OriginalCreatePanelNavigation)(self, _cmd, command, parent, delegate);
+    if (navigation != nil) {
+        __weak id weakNavigation = navigation;
+        for (NSNumber *delay in @[@0.35, @0.8]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                id strong = weakNavigation;
+                UIView *view = [strong isKindOfClass:UIViewController.class]
+                    ? ((UIViewController *)strong).view : nil;
+                YTKACEApplyAIGlassToView(view);
+            });
+        }
+    }
+    return navigation;
 }
 
 void YTKACEInstallOverlayVisibilityHooks(void) {
