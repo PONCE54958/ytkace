@@ -546,15 +546,22 @@ static void YTKACEAnimatePress(UIView *view, BOOL pressed, NSTimeInterval durati
     }];
 }
 
+static UIImageView *YTKACEPressIcon(UIControl *control) {
+    return [control isKindOfClass:UIButton.class] ? ((UIButton *)control).imageView : nil;
+}
+
 static void YTKACEPressBegan(UIControl *control) {
     YTKACEAnimatePress(control, YES, 0.09, 0.985, YTKACEPressBaseKey);
-    YTKACEAnimatePress(control.imageView, YES, 0.08, 0.96, YTKACEPressIconBaseKey);
+    YTKACEAnimatePress(YTKACEPressIcon(control), YES, 0.08, 0.96, YTKACEPressIconBaseKey);
 }
 
 static void YTKACEPressEnded(UIControl *control) {
     YTKACEAnimatePress(control, NO, 0.09, 0.985, YTKACEPressBaseKey);
-    YTKACEAnimatePress(control.imageView, NO, 0.08, 0.96, YTKACEPressIconBaseKey);
+    YTKACEAnimatePress(YTKACEPressIcon(control), NO, 0.08, 0.96, YTKACEPressIconBaseKey);
 }
+
+static void YTKACEPressBeganIMP(id self, SEL _cmd, id sender);
+static void YTKACEPressEndedIMP(id self, SEL _cmd, id sender);
 
 static void YTKACEAttachPressMotion(UIView *view) {
     if (![view isKindOfClass:UIControl.class]) return;
@@ -572,10 +579,10 @@ static void YTKACEAttachPressMotion(UIView *view) {
                        UIControlEventTouchCancel];
 }
 
-static void YTKACEPressBeganIMP(id self, SEL _cmd, __unused id sender) {
+static void YTKACEPressBeganIMP(id self, __unused SEL _cmd, __unused id sender) {
     YTKACEPressBegan((UIControl *)self);
 }
-static void YTKACEPressEndedIMP(id self, SEL _cmd, __unused id sender) {
+static void YTKACEPressEndedIMP(id self, __unused SEL _cmd, __unused id sender) {
     YTKACEPressEnded((UIControl *)self);
 }
 
