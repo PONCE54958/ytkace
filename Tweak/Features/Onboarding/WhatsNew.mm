@@ -32,7 +32,8 @@ static NSString *YTKACEWhatsNewFormat(NSString *body) {
         if (line.length == 0) continue;
         if ([line hasPrefix:@"Build "] || [line hasPrefix:@"Commit:"] ||
             [line hasPrefix:@"Stable download"] || [line hasPrefix:@"Tweak:"] ||
-            [line hasPrefix:@"YouTube base:"]) continue;
+            [line hasPrefix:@"YouTube base:"] || [line hasPrefix:@"Update SideStore source"] ||
+            [line hasPrefix:@"Merge branch"] || [line hasPrefix:@"Merge pull request"]) continue;
         if ([line hasPrefix:@"## "]) line = [line substringFromIndex:3];
         if ([line hasPrefix:@"- "] || [line hasPrefix:@"* "] ||
             [line hasPrefix:@"##"] || [line hasPrefix:@"# "]) {
