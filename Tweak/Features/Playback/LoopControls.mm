@@ -25,6 +25,7 @@ static BOOL YTKACELoopActive(void) {
 @property(nonatomic, copy) NSString *loopedVideo;
 - (void)toggleLoop;
 - (void)updateButton;
+- (UIViewController *)playerViewController;
 @end
 
 @implementation YTKACELoopCoordinator
@@ -66,7 +67,19 @@ static double YTKACELoopDouble(id object, NSString *name) {
 
 - (void)playbackTimeChanged:(NSNotification *)notification {
     if (!YTKACELoopActive()) return;
-    id player = notification.object;
+    // YouTube's autonav repeats the video itself when loop mode is 2. Replaying
+    // from here as well made it restart half a second early (the last moments
+    // were cut and the end screen flickered). Only fall back to a manual replay
+    // when there is no autonav controller to carry the loop.
+    id autonav = [self autonavController];
+    SEL loopGetter = NSSelectorFromString(@"loopMode");
+    if ([autonav respondsToSelector:loopGetter]) {
+        NSInteger mode = ((NSInteger (*)(id, SEL))objc_msgSend)(autonav, loopGetter);
+        if (mode == 2) return;
+    } else if ([autonav respondsToSelector:NSSelectorFromString(@"setLoopMode:")]) {
+        return;
+    }
+    id player = [self playerViewController] ?: notification.object;
     const double time = [notification.userInfo[@"time"] doubleValue];
     const double total = YTKACELoopDouble(player, @"currentVideoTotalMediaTime");
     if (total <= 1.0) return;  // live streams have no end
@@ -78,7 +91,7 @@ static double YTKACELoopDouble(id object, NSString *name) {
         if ([self.loopedVideo isEqualToString:videoID]) self.loopedVideo = nil;
         return;
     }
-    if (time < total - 0.5 || (videoID != nil && [self.loopedVideo isEqualToString:videoID])) return;
+    if (time < total - 0.4 || (videoID != nil && [self.loopedVideo isEqualToString:videoID])) return;
     self.loopedVideo = videoID ?: @"";
     YTKACEDebugLog(@"loop", @"replay %@ at %.2f of %.2f", videoID, time, total);
     @try {
@@ -134,6 +147,21 @@ static double YTKACELoopDouble(id object, NSString *name) {
     } @catch (__unused NSException *exception) {
         return nil;
     }
+}
+
+// The overlay's delegate is the player view controller (the object that owns
+// replayWithSeekSource:), while the time notifications come from the video
+// controller, which cannot replay. Keep both paths to the player straight.
+- (UIViewController *)playerViewController {
+    SEL eventsSelector = NSSelectorFromString(@"eventsDelegate");
+    id delegate = [self.overlay respondsToSelector:eventsSelector]
+        ? ((id (*)(id, SEL))objc_msgSend)(self.overlay, eventsSelector)
+        : nil;
+    SEL parentSelector = NSSelectorFromString(@"parentViewController");
+    id parent = [delegate respondsToSelector:parentSelector]
+        ? ((id (*)(id, SEL))objc_msgSend)(delegate, parentSelector)
+        : nil;
+    return [parent isKindOfClass:UIViewController.class] ? parent : nil;
 }
 
 - (void)playerFinished:(NSNotification *)notification {

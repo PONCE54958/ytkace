@@ -563,7 +563,7 @@ static void YTKACEPressEnded(UIControl *control) {
 static void YTKACEPressBeganIMP(id self, SEL _cmd, id sender);
 static void YTKACEPressEndedIMP(id self, SEL _cmd, id sender);
 
-static void YTKACEAttachPressMotion(UIView *view) {
+void YTKACEAttachPressMotion(UIView *view) {
     if (![view isKindOfClass:UIControl.class]) return;
     if ([objc_getAssociatedObject(view, YTKACEPressAttachedKey) boolValue]) return;
     objc_setAssociatedObject(view, YTKACEPressAttachedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

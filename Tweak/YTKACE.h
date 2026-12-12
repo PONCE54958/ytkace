@@ -127,6 +127,7 @@ NSInteger YTKACEFrostedTabBarMode(void);
 void YTKACEApplyTopNavigationGlass(UIView *container);
 void YTKACEApplyCapsuleGlassToButton(UIView *button);
 void YTKACEApplyAccountButtonGlass(UIView *button);
+void YTKACEAttachPressMotion(UIView *view);
 void YTKACEApplyAIGlassToView(UIView *root);
 UIView *YTKACEMakeSettingsGlass(void);
 void YTKACEInstallNavigationBehaviorHooks(void);

@@ -246,6 +246,7 @@ static void YTKACEClearShadows(UIView *view, UIView *stop) {
 }
 
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius);
+static void YTKACEAttachPressToControls(UIView *root, NSInteger depth);
 
 
 #pragma mark - Native sheets for YouTube's bottom sheets
@@ -461,6 +462,8 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
         [sheet.view setNeedsLayout];
         [sheet.view layoutIfNeeded];
         if (YTKACEControllerHasTextInput(sheet)) return NO;
+        // Save to playlist keeps YouTube's sheet and its own glass.
+        if (YTKACEIsPlaylistSheet(sheet)) return NO;
         if (YTKACESheetPanel(sheet) == nil) return NO;
         YTKACEYouTubeSheetWidth(sheet);
         sheet.transitioningDelegate = nil;
@@ -510,7 +513,16 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
 
 static void YTKACEApplySheetGlass(UIViewController *controller) {
     if (!YTKACESheetGlassEnabled() || !controller.isViewLoaded) return;
-    if (YTKACEIsNativeSheet(controller)) {
+    // Save to playlist keeps YouTube's own rows and window (no rebuild, no page
+    // sheet) but takes the same panel glass as the sleep timer menu, applied to
+    // the draggable panel below instead of being skipped.
+    if (YTKACEIsPlaylistSheet(controller)) {
+        if (YTKACEIsNativeSheet(controller)) {
+            YTKACEFitNativeSheet(controller);
+            return;
+        }
+        YTKACEDebugLog(@"sheetplaylist", @"panel glass on %@", NSStringFromClass(controller.class));
+    } else if (YTKACEIsNativeSheet(controller)) {
         YTKACEFitNativeSheet(controller);
         return;
     }
@@ -534,6 +546,10 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     }
     if (sheet == nil || CGRectIsEmpty(sheet.bounds)) return;
     YTKACEApplyPanelGlass(sheet, 24.0);
+    // The playlist rows paint their own fills over the glass; on the Save sheet
+    // those are the section behind the playlist cells and "New playlist".
+    if (YTKACEIsPlaylistSheet(controller)) YTKACEClearPlaylistRowFills(sheet, 0);
+    YTKACEAttachPressToControls(sheet, 0);
     // With glass on, YouTube lays out its contextual card (iPad speed) with extra space at the bottom.
     // Move it back to where it sits with glass off and trim the glass to the same size.
     if ([NSStringFromClass(sheet.class) isEqualToString:@"YTContextualWrapView"]) {
@@ -573,6 +589,17 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
 }
 
+// Every button in one of our sheets or popups gets the same tiny held-down
+// scale that the player's own controls use. Attaching it here covers the rows
+// YouTube builds (Save, comments, Gemini) as well as the ones we make.
+static void YTKACEAttachPressToControls(UIView *root, NSInteger depth) {
+    if (root == nil || depth > 14) return;
+    for (UIView *subview in root.subviews) {
+        if ([subview isKindOfClass:UIControl.class]) YTKACEAttachPressMotion(subview);
+        YTKACEAttachPressToControls(subview, depth + 1);
+    }
+}
+
 // The AI panel leaves through a navigation controller the manager creates, not
 // always through YTEngagementPanelView. Find the spark/Ask content in the
 // controller's tree and put the glass on its panel-sized ancestor.
@@ -592,6 +619,7 @@ void YTKACEApplyAIGlassToView(UIView *root) {
                                NSStringFromClass(candidate.class),
                                size.width, size.height);
                 YTKACEApplyPanelGlass(candidate, 24.0);
+                YTKACEAttachPressToControls(candidate, 0);
                 return;
             }
         }
@@ -607,10 +635,13 @@ static BOOL YTKACEEngagementPanelApply(UIView *panel) {
         [old removeFromSuperview];
         return NO;
     }
-    if (!YTKACEPanelHasAIContent(panel, 0)) return NO;
-    YTKACEDebugLog(@"aipanel", @"glass on %@ %.0fx%.0f", NSStringFromClass(panel.class),
-                   CGRectGetWidth(panel.bounds), CGRectGetHeight(panel.bounds));
+    // Comments, Gemini and the queue share the engagement panel container. All
+    // of them get the same glass as YouTube's action sheets.
+    YTKACEDebugLog(@"aipanel", @"glass on %@ %.0fx%.0f ai=%d",
+                   NSStringFromClass(panel.class), CGRectGetWidth(panel.bounds),
+                   CGRectGetHeight(panel.bounds), YTKACEPanelHasAIContent(panel, 0));
     YTKACEApplyPanelGlass(panel, 24.0);
+    YTKACEAttachPressToControls(panel, 0);
     return YES;
 }
 
@@ -662,6 +693,12 @@ static void YTKACEApplyModalGlass(UIView *modal) {
     if (!YTKACESheetGlassEnabled() || modal.window == nil) return;
     UIView *dialog = nil;
     @try { dialog = [modal valueForKey:@"_dialogView"]; } @catch (__unused NSException *exception) {}
+    // YTAlertView (What's New, delete confirmations) keeps its dialog directly
+    // in the alert view, so fall back to the alert glass there.
+    if (![dialog isKindOfClass:UIView.class] || CGRectIsEmpty(dialog.bounds)) {
+        dialog = YTKACEFindViewOfClass(modal, @"GOODialogView");
+    }
+    if (![dialog isKindOfClass:UIView.class] || CGRectIsEmpty(dialog.bounds)) dialog = modal;
     if (![dialog isKindOfClass:UIView.class] || CGRectIsEmpty(dialog.bounds)) return;
     YTKACEClearShadows(dialog, modal.superview);
     dialog.layer.shadowOpacity = 0.0;
@@ -674,6 +711,7 @@ static void YTKACEApplyModalGlass(UIView *modal) {
         dialog.layer.cornerCurve = kCACornerCurveContinuous;
     }
     dialog.clipsToBounds = YES;
+    YTKACEAttachPressToControls(dialog, 0);
 }
 
 static IMP OriginalAlertLayout;

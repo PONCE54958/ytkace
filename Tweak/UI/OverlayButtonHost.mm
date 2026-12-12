@@ -1476,23 +1476,40 @@ static BOOL YTKACELayoutFullscreenStack(UIView *overlay, UIStackView *stack) {
     return router;
 }
 
-// YouTube's own player buttons shrink and dim while they're held. Our
-// buttons sat still, so touching one of them felt dead next to the native
-// gear, captions or fullscreen. Animate only the button: the row's fade and
-// the glass keep their own alpha, and the frame is unchanged so the capsule
-// does not resize while the finger is down.
-static void YTKACEAnimateOverlayPress(UIButton *button, BOOL pressed) {
-    if (button == nil) return;
-    [UIView animateWithDuration:pressed ? 0.09 : 0.18
+// YouTube's own player buttons shrink a hair and dim while they're held, and
+// the glass buttons use the same motion as the rest of iOS: 90 ms, 0.985 for
+// the button, 80 ms, 0.96 for the icon. Our row used a much larger 0.86 jump,
+// which looked nothing like the fullscreen and gear buttons next to it. Compose
+// with any transform the button already had instead of replacing it.
+static const void *YTKACEOverlayPressBaseKey = &YTKACEOverlayPressBaseKey;
+static const void *YTKACEOverlayPressIconBaseKey = &YTKACEOverlayPressIconBaseKey;
+
+static void YTKACEAnimateOverlayPressPart(UIView *view, BOOL pressed, NSTimeInterval duration,
+                                          CGFloat scale, const void *baseKey) {
+    if (view == nil) return;
+    NSValue *base = objc_getAssociatedObject(view, baseKey);
+    CGAffineTransform original = base != nil ? base.CGAffineTransformValue : view.transform;
+    if (pressed && base == nil) {
+        objc_setAssociatedObject(view, baseKey, [NSValue valueWithCGAffineTransform:original],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGAffineTransform target = pressed ? CGAffineTransformScale(original, scale, scale) : original;
+    [UIView animateWithDuration:duration
                           delay:0.0
                         options:UIViewAnimationOptionBeginFromCurrentState |
                                 UIViewAnimationOptionAllowUserInteraction |
                                 UIViewAnimationOptionCurveEaseOut
-                     animations:^{
-        button.transform = CGAffineTransformMakeScale(pressed ? 0.86 : 1.0,
-                                                      pressed ? 0.86 : 1.0);
-        button.alpha = pressed ? 0.55 : 1.0;
-    } completion:nil];
+                     animations:^{ view.transform = target; }
+                     completion:^(__unused BOOL finished) {
+        if (!pressed) objc_setAssociatedObject(view, baseKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }];
+}
+
+static void YTKACEAnimateOverlayPress(UIButton *button, BOOL pressed) {
+    if (button == nil) return;
+    YTKACEAnimateOverlayPressPart(button, pressed, 0.09, 0.985, YTKACEOverlayPressBaseKey);
+    YTKACEAnimateOverlayPressPart(button.imageView, pressed, 0.08, 0.96,
+                                  YTKACEOverlayPressIconBaseKey);
 }
 
 - (void)buttonPressed:(UIButton *)button {
@@ -2161,6 +2178,10 @@ UIButton *YTKACEOverlayButton(UIStackView *stack,
                 [view.layer removeAllAnimations];
                 view.transform = CGAffineTransformIdentity;
                 view.alpha = 1.0;
+                objc_setAssociatedObject(view, YTKACEOverlayPressBaseKey, nil,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(view, YTKACEOverlayPressIconBaseKey, nil,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
             YTKACEInstallOverlayPressEffect(button);
             return (UIButton *)view;
