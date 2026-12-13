@@ -2267,7 +2267,7 @@ static id YTKACECreatePanelNavigation(id self, SEL _cmd, id command, id parent, 
     id navigation = ((id (*)(id, SEL, id, id, id))OriginalCreatePanelNavigation)(self, _cmd, command, parent, delegate);
     if (navigation != nil) {
         __weak id weakNavigation = navigation;
-        for (NSNumber *delay in @[@0.35, 0.8, 1.6, 2.6, 4.0, 6.0]) {
+        for (NSNumber *delay in @[@0.35, @0.8, @1.6, @2.6, @4.0, @6.0]) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
                 id strong = weakNavigation;
