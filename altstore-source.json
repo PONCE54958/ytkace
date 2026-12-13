@@ -33,16 +33,16 @@
         {
           "version": "1.2.0",
           "buildVersion": "21.49.5",
-          "date": "2026-12-13T01:17:05Z",
+          "date": "2026-12-13T01:46:01Z",
           "localizedDescription": "Mismo Liquid Glass que Calidad y Ajustes en Guardar en lista, Gemini y Compartir, con texto legible. Guardar en lista conserva las filas de YouTube y Nueva lista. Dynamic Island real anclada al hardware, con morph de resorte, carátula y ecualizador animado.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 145341851,
+          "size": 145342429,
           "minOSVersion": "17.0"
         }
       ],
       "version": "1.2.0",
-      "versionDate": "2026-12-13T01:17:05Z",
-      "size": 145341851
+      "versionDate": "2026-12-13T01:46:01Z",
+      "size": 145342429
     }
   ],
   "news": []
