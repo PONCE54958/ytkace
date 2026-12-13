@@ -851,6 +851,7 @@ static NSHashTable<AVPictureInPictureController *> *YTKACEAllPiPControllers(void
 static IMP YTKACEOrigPiPInitLayer;
 static IMP YTKACEOrigPiPInitSource;
 static IMP YTKACEOrigPiPSetAuto;
+static const void *YTKACELibraryControllerAssociation = &YTKACELibraryControllerAssociation;
 
 static id YTKACEPiPInitLayer(id self, SEL _cmd, id layer) {
     id result = ((id (*)(id, SEL, id))YTKACEOrigPiPInitLayer)(self, _cmd, layer);
@@ -874,8 +875,12 @@ static BOOL YTKACEPiPButtonOnly(void) {
 }
 
 static void YTKACEPiPSetAuto(id self, SEL _cmd, BOOL value) {
-    if (value && self != YTKACELibraryPiPController() &&
-        (YTKACELibraryClaimsPiP() || YTKACEPiPButtonOnly())) value = NO;
+    // The library's controller is created before it is stored on the shared
+    // helper, so comparing against that property used to miss it and switched
+    // its own auto-start off. A marker on the controller itself is reliable.
+    BOOL library = self == YTKACELibraryPiPController() ||
+        [objc_getAssociatedObject(self, YTKACELibraryControllerAssociation) boolValue];
+    if (value && !library && (YTKACELibraryClaimsPiP() || YTKACEPiPButtonOnly())) value = NO;
     ((void (*)(id, SEL, BOOL))YTKACEOrigPiPSetAuto)(self, _cmd, value);
 }
 
@@ -951,12 +956,16 @@ static AVPictureInPictureController *YTKACELibraryPiPController(void) {
     AVPictureInPictureController *controller =
         [[AVPictureInPictureController alloc] initWithPlayerLayer:layer];
     controller.delegate = self;
+    // Mark it and publish it before touching auto-start: the setter hook asks
+    // which controller the library owns.
+    objc_setAssociatedObject(controller, YTKACELibraryControllerAssociation,
+                             @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    self.controller = controller;
     if (@available(iOS 14.2, *)) {
         controller.canStartPictureInPictureAutomaticallyFromInline = self.automatic;
     }
     [controller addObserver:self forKeyPath:@"pictureInPicturePossible"
                     options:NSKeyValueObservingOptionNew context:NULL];
-    self.controller = controller;
     static BOOL observing;
     if (!observing) {
         observing = YES;
@@ -1039,11 +1048,23 @@ static AVPictureInPictureController *YTKACELibraryPiPController(void) {
         [self restoreOtherControllers];
     }
     if (!self.automatic || self.active || self.controller == nil ||
-        layer.player == nil || layer.player.rate == 0.0f || self.owner.window == nil ||
-        !self.controller.isPictureInPicturePossible) {
+        layer.player == nil || layer.player.rate == 0.0f || self.owner.window == nil) {
         return;
     }
-    [self.controller startPictureInPicture];
+    // When automatic PiP is on, iOS starts it as the app leaves the foreground.
+    // Starting it ourselves too made both requests race and one of them fail.
+    if (@available(iOS 14.2, *)) {
+        if (self.controller.canStartPictureInPictureAutomaticallyFromInline) {
+            self.startWhenPossible = NO;
+            return;
+        }
+    }
+    if (self.controller.isPictureInPicturePossible) {
+        [self.controller startPictureInPicture];
+    } else {
+        // The layer may become ready a beat later; the KVO above then starts it.
+        self.startWhenPossible = YES;
+    }
 }
 
 - (void)stop {
@@ -1089,6 +1110,7 @@ static AVPictureInPictureController *YTKACELibraryPiPController(void) {
     (void)pictureInPictureController;
     (void)error;
     self.active = NO;
+    self.startWhenPossible = NO;
     self.retainedOwner = nil;
     [self postChange];
 }
@@ -1097,6 +1119,7 @@ static AVPictureInPictureController *YTKACELibraryPiPController(void) {
     (AVPictureInPictureController *)pictureInPictureController {
     (void)pictureInPictureController;
     self.active = NO;
+    self.startWhenPossible = NO;
     self.retainedOwner = nil;
     [self postChange];
 }

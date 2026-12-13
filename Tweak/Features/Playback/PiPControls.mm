@@ -35,6 +35,8 @@ BOOL YTKACEPiPUserStartActive(void);
 @property(nonatomic, assign) BOOL polling;
 @property(nonatomic, weak) AVPictureInPictureController *nativeController;
 @property(nonatomic, assign) double fallbackRate;
+@property(nonatomic, assign) CFAbsoluteTime lastNativeStart;
+@property(nonatomic, assign) NSInteger fallbackGeneration;
 - (void)togglePiP;
 @end
 
@@ -317,11 +319,19 @@ double YTKACECurrentPlaybackRate(void);
 - (void)startNative:(AVPictureInPictureController *)avpip attempts:(NSInteger)attempts {
     if (avpip == nil || avpip.isPictureInPictureActive || attempts <= 0) return;
     // A controller YouTube just made can say it's ready and still ignore the
-    // first start, so keep asking until it opens.
-    if (avpip.isPictureInPicturePossible) [avpip startPictureInPicture];
+    // first start, so keep asking until it opens. Space the asks out: calling
+    // start again while the first request is still animating makes AVKit
+    // reject both and looked like PiP only working sometimes.
+    if (avpip.isPictureInPicturePossible) {
+        const CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (now - self.lastNativeStart >= 0.9) {
+            self.lastNativeStart = now;
+            [avpip startPictureInPicture];
+        }
+    }
     __weak YTKACEPiPCoordinator *weakSelf = self;
     __weak AVPictureInPictureController *weakController = avpip;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf startNative:weakController attempts:attempts - 1];
     });
 }
@@ -344,15 +354,20 @@ double YTKACECurrentPlaybackRate(void);
         return;
     }
     if ([self startNativePiP]) {
-        // fall back to our own player if YouTube's PiP didn't start
+        // Fall back to our own player if YouTube's PiP didn't start. The token
+        // keeps an old fallback from racing a newer tap or a native PiP that
+        // opened late.
+        const NSInteger generation = ++self.fallbackGeneration;
         __weak YTKACEPiPCoordinator *weakSelf = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.2 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             YTKACEPiPCoordinator *strongSelf = weakSelf;
+            if (strongSelf == nil || generation != strongSelf.fallbackGeneration) return;
             AVPictureInPictureController *avpip = strongSelf.nativeController;
             BOOL active = avpip.isPictureInPictureActive;
             YTKACEDebugLog(@"pip", @"native active=%d possible=%d", active, avpip.isPictureInPicturePossible);
-            if (!active && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+            if (!active && ![strongSelf.controller isPictureInPictureActive] &&
+                UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
                 [strongSelf startFallbackPiP];
             }
         });
