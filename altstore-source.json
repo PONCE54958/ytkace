@@ -34,7 +34,7 @@
           "version": "1.2.0",
           "buildVersion": "21.49.5",
           "date": "2026-12-13T01:46:01Z",
-          "localizedDescription": "Mismo Liquid Glass que Calidad y Ajustes en Guardar en lista, Gemini y Compartir, con texto legible. Guardar en lista conserva las filas de YouTube y Nueva lista. Dynamic Island real anclada al hardware, con morph de resorte, carátula y ecualizador animado.",
+          "localizedDescription": "Guardar en lista vuelve a usar la hoja propia de YouTube, sin fondo opaco ni Nueva playlist superpuesta, y conserva el teclado para crear listas. El Liquid Glass lleva un velo suave para que el texto se lea sobre vídeos claros. Dynamic Island real anclada al hardware.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
           "size": 145342429,
           "minOSVersion": "17.0"
