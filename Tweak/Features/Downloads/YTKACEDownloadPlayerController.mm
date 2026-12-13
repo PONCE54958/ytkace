@@ -1108,7 +1108,8 @@ static AVPictureInPictureController *YTKACELibraryPiPController(void) {
 - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController
     failedToStartPictureInPictureWithError:(NSError *)error {
     (void)pictureInPictureController;
-    (void)error;
+    YTKACEDebugLog(@"pip", @"library failed %@ %ld %@",
+                   error.domain, (long)error.code, error.localizedDescription);
     self.active = NO;
     self.startWhenPossible = NO;
     self.retainedOwner = nil;

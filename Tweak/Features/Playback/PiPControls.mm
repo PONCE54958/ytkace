@@ -493,6 +493,8 @@ double YTKACECurrentPlaybackRate(void);
     (AVPictureInPictureController *)pictureInPictureController
     failedToStartPictureInPictureWithError:(NSError *)error {
     (void)pictureInPictureController;
+    YTKACEDebugLog(@"pip", @"fallback failed %@ %ld %@",
+                   error.domain, (long)error.code, error.localizedDescription);
     [self showError:error.localizedDescription ?: @"PiP failed to start."];
     [self clearPlayer];
     [self resumeYouTubePlayer];
