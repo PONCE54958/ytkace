@@ -33,16 +33,16 @@
         {
           "version": "1.2.0",
           "buildVersion": "21.49.5",
-          "date": "2026-12-13T01:46:01Z",
+          "date": "2026-12-13T02:05:20Z",
           "localizedDescription": "Guardar en lista vuelve a usar la hoja propia de YouTube, sin fondo opaco ni Nueva playlist superpuesta, y conserva el teclado para crear listas. El Liquid Glass lleva un velo suave para que el texto se lea sobre vídeos claros. Dynamic Island real anclada al hardware.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 145342429,
+          "size": 145345930,
           "minOSVersion": "17.0"
         }
       ],
       "version": "1.2.0",
-      "versionDate": "2026-12-13T01:46:01Z",
-      "size": 145342429
+      "versionDate": "2026-12-13T02:05:20Z",
+      "size": 145345930
     }
   ],
   "news": []
