@@ -153,7 +153,7 @@ BOOL YTKACEShowGlassPanel(NSString *title,
                      NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.92]}];
     const CGFloat fullBodyHeight = ceil([body boundingRectWithSize:CGSizeMake(textWidth, CGFLOAT_MAX)
                                                            options:NSStringDrawingUsesLineFragmentOrigin
-                                                           context:nil].height);
+                                                           context:nil].size.height);
     const CGFloat maxBody = floor(CGRectGetHeight(window.bounds) * 0.46);
     const BOOL scrolls = fullBodyHeight > maxBody;
     const CGFloat bodyHeight = MIN(fullBodyHeight, maxBody);
