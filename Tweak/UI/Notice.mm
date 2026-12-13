@@ -110,6 +110,120 @@ BOOL YTKACEShowYouTubeConfirmation(NSString *title,
     }
 }
 
+// A glass popup inside the app's own window. YouTube's YTAlertView lives in a
+// separate transparent window, so a UIGlassEffect there has nothing behind it
+// to blur and the dialog looks like clear text over live video. Drawing it in
+// the key window gives it the same frosted backdrop as the reference menus.
+BOOL YTKACEShowGlassPanel(NSString *title,
+                          NSString *message,
+                          NSString *actionTitle,
+                          dispatch_block_t action) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTKACEShowGlassPanel(title, message, actionTitle, action);
+        });
+        return YES;
+    }
+    UIWindow *window = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState != UISceneActivationStateForegroundActive ||
+            ![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
+            if (candidate.isKeyWindow) { window = candidate; break; }
+        }
+        if (window != nil) break;
+    }
+    if (window == nil) return NO;
+
+    const NSInteger tag = 0x594B5750;
+    [[window viewWithTag:tag] removeFromSuperview];
+
+    UIView *overlay = [UIView new];
+    overlay.tag = tag;
+    overlay.frame = window.bounds;
+    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.5];
+    [window addSubview:overlay];
+
+    const CGFloat width = MIN(360.0, CGRectGetWidth(window.bounds) - 36.0);
+    const CGFloat textWidth = width - 48.0;
+    UIFont *bodyFont = [UIFont systemFontOfSize:14.5 weight:UIFontWeightRegular];
+    NSAttributedString *body = [[NSAttributedString alloc] initWithString:message ?: @""
+        attributes:@{NSFontAttributeName: bodyFont,
+                     NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.92]}];
+    const CGFloat fullBodyHeight = ceil([body boundingRectWithSize:CGSizeMake(textWidth, CGFLOAT_MAX)
+                                                           options:NSStringDrawingUsesLineFragmentOrigin
+                                                           context:nil].height);
+    const CGFloat maxBody = floor(CGRectGetHeight(window.bounds) * 0.46);
+    const BOOL scrolls = fullBodyHeight > maxBody;
+    const CGFloat bodyHeight = MIN(fullBodyHeight, maxBody);
+    const CGFloat titleHeight = 28.0;
+    const CGFloat panelHeight = 24.0 + titleHeight + 12.0 + bodyHeight + 18.0 + 46.0 + 22.0;
+
+    UIView *panel = [UIView new];
+    panel.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.62];
+    panel.layer.cornerRadius = 30.0;
+    panel.layer.cornerCurve = kCACornerCurveContinuous;
+    panel.layer.masksToBounds = YES;
+    panel.frame = CGRectMake(round((CGRectGetWidth(window.bounds) - width) * 0.5),
+                             round((CGRectGetHeight(window.bounds) - panelHeight) * 0.5),
+                             width, panelHeight);
+    panel.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
+        UIViewAutoresizingFlexibleRightMargin |
+        UIViewAutoresizingFlexibleTopMargin |
+        UIViewAutoresizingFlexibleBottomMargin;
+    [overlay addSubview:panel];
+    YTKACEApplyGlassBackground(panel, YES);
+
+    UILabel *titleLabel = [UILabel new];
+    titleLabel.text = title;
+    titleLabel.font = [UIFont systemFontOfSize:22.0 weight:UIFontWeightBold];
+    titleLabel.textColor = UIColor.whiteColor;
+    titleLabel.frame = CGRectMake(24.0, 24.0, textWidth, titleHeight);
+    [panel addSubview:titleLabel];
+
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.frame = CGRectMake(24.0, 24.0 + titleHeight + 12.0, textWidth, bodyHeight);
+    scroll.showsVerticalScrollIndicator = scrolls;
+    scroll.scrollEnabled = scrolls;
+    scroll.alwaysBounceVertical = scrolls;
+    [panel addSubview:scroll];
+
+    UILabel *bodyLabel = [UILabel new];
+    bodyLabel.numberOfLines = 0;
+    bodyLabel.attributedText = body;
+    bodyLabel.frame = CGRectMake(0.0, 0.0, textWidth, fullBodyHeight);
+    [scroll addSubview:bodyLabel];
+    scroll.contentSize = CGSizeMake(textWidth, fullBodyHeight);
+
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.frame = CGRectMake(24.0, panelHeight - 22.0 - 46.0, textWidth, 46.0);
+    button.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.16];
+    button.layer.cornerRadius = 23.0;
+    button.layer.cornerCurve = kCACornerCurveContinuous;
+    button.titleLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
+    [button setTitle:actionTitle.length != 0 ? actionTitle : @"OK" forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [button addAction:[UIAction actionWithHandler:^(__unused UIAction *sender) {
+        [UIView animateWithDuration:0.18 animations:^{ overlay.alpha = 0.0; }
+                         completion:^(__unused BOOL finished) {
+            [overlay removeFromSuperview];
+            if (action != nil) action();
+        }];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [panel addSubview:button];
+
+    overlay.alpha = 0.0;
+    panel.transform = CGAffineTransformMakeScale(0.94, 0.94);
+    [UIView animateWithDuration:0.24 delay:0.0 usingSpringWithDamping:0.86
+          initialSpringVelocity:0.3 options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+        overlay.alpha = 1.0;
+        panel.transform = CGAffineTransformIdentity;
+    } completion:nil];
+    return YES;
+}
+
 static UIViewController *YTKACENoticeController(void) {
     UIWindow *window = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {

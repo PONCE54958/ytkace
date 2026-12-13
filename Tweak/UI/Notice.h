@@ -14,5 +14,11 @@ FOUNDATION_EXPORT BOOL YTKACEShowYouTubeConfirmation(
     NSString *actionTitle,
     dispatch_block_t action
 );
+FOUNDATION_EXPORT BOOL YTKACEShowGlassPanel(
+    NSString *title,
+    NSString *message,
+    NSString *actionTitle,
+    dispatch_block_t action
+);
 
 NS_ASSUME_NONNULL_END

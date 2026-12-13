@@ -35,8 +35,13 @@ static NSString *YTKACEWhatsNewFormat(NSString *body) {
             [line hasPrefix:@"YouTube base:"] || [line hasPrefix:@"Update SideStore source"] ||
             [line hasPrefix:@"Merge branch"] || [line hasPrefix:@"Merge pull request"]) continue;
         if ([line hasPrefix:@"## "]) line = [line substringFromIndex:3];
-        if ([line hasPrefix:@"- "] || [line hasPrefix:@"* "] ||
-            [line hasPrefix:@"##"] || [line hasPrefix:@"# "]) {
+        if ([line hasPrefix:@"- "] || [line hasPrefix:@"* "]) {
+            line = [@"\u2022 " stringByAppendingString:[line substringFromIndex:2]];
+        }
+        // The notes come as Markdown; the panel shows plain text.
+        line = [line stringByReplacingOccurrencesOfString:@"**" withString:@""];
+        line = [line stringByReplacingOccurrencesOfString:@"`" withString:@""];
+        if ([line hasPrefix:@"\u2022 "] || [line hasPrefix:@"##"] || [line hasPrefix:@"# "]) {
             [lines addObject:line];
         }
     }
@@ -50,6 +55,15 @@ static NSString *YTKACEWhatsNewFormat(NSString *body) {
 static void YTKACEWhatsNewPresent(NSString *notes, NSInteger attempt) {
     NSString *title = YTKACELocalized(@"What's New");
     NSString *message = notes.length != 0 ? notes : YTKACEWhatsNewFallback();
+    // Our own glass panel inside the app window: YouTube's alert window has no
+    // backdrop for the glass to blur, so its notes looked like plain text over
+    // the video. The alert below stays as a fallback.
+    if (YTKACEShowGlassPanel(title, message, YTKACELocalized(@"Continue"), ^{})) {
+        [NSUserDefaults.standardUserDefaults setObject:YTKACEBuild
+                                                forKey:YTKACEWhatsNewBuildKey];
+        YTKACEDebugLog(@"whatsnew", @"showed glass notes for %@", YTKACEBuild);
+        return;
+    }
     if (YTKACEShowYouTubeConfirmation(title, message, YTKACELocalized(@"Continue"), ^{})) {
         [NSUserDefaults.standardUserDefaults setObject:YTKACEBuild
                                                 forKey:YTKACEWhatsNewBuildKey];

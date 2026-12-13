@@ -15,6 +15,7 @@ static IMP OriginalSheetLayout;
 static IMP OriginalSheetAppear;
 static IMP OriginalContextualAppear;
 static IMP OriginalSheetWillAppear;
+static IMP OriginalActivityWillAppear;
 static IMP OriginalModalShow;
 static IMP OriginalModalReposition;
 static IMP OriginalContextualWillAppear;
@@ -223,6 +224,35 @@ static void YTKACEClearSheetBackgrounds(UIView *view, UIView *sheet, UIView *gla
             subview.backgroundColor = UIColor.clearColor;
         }
         YTKACEClearSheetBackgrounds(subview, sheet, glass, depth + 1);
+    }
+}
+
+// Gemini and the share sheet paint a flat, full-panel fill that has none of
+// the class names above, so the glass stayed hidden behind it and the panel
+// looked solid black. Clear only big, square fills; rounded chips, rows and
+// buttons keep their own backgrounds.
+static void YTKACEClearFullPanelFills(UIView *view, UIView *sheet, UIView *glass, NSInteger depth) {
+    if (depth > 12) return;
+    const CGFloat sheetWidth = MAX(1.0, CGRectGetWidth(sheet.bounds));
+    const CGFloat sheetHeight = MAX(1.0, CGRectGetHeight(sheet.bounds));
+    for (UIView *subview in view.subviews) {
+        if (subview == glass) continue;
+        if (![subview isKindOfClass:UIControl.class]) {
+            const CGFloat width = CGRectGetWidth(subview.bounds);
+            const CGFloat height = CGRectGetHeight(subview.bounds);
+            const BOOL big = width >= sheetWidth * 0.8 && height >= sheetHeight * 0.4;
+            if (big && subview.layer.cornerRadius < 6.0 &&
+                YTKACEColorIsSolid(subview.backgroundColor)) {
+                id node = nil;
+                @try { node = [subview valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+                if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
+                    ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
+                } else {
+                    subview.backgroundColor = UIColor.clearColor;
+                }
+            }
+        }
+        YTKACEClearFullPanelFills(subview, sheet, glass, depth + 1);
     }
 }
 
@@ -518,6 +548,26 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
 
 static void YTKACEApplySheetGlass(UIViewController *controller) {
     if (!YTKACESheetGlassEnabled() || !controller.isViewLoaded) return;
+    // The system share sheet is a UIActivityViewController: it has none of
+    // YouTube's draggable classes, so it was skipped and stayed solid black.
+    // Give it the same glass and clear its flat background.
+    Class activityClass = NSClassFromString(@"UIActivityViewController");
+    if (activityClass != Nil && [controller isKindOfClass:activityClass]) {
+        UIView *view = controller.view;
+        if (CGRectIsEmpty(view.bounds)) return;
+        YTKACEApplyPanelGlass(view, 28.0);
+        view.layer.cornerRadius = 28.0;
+        view.layer.cornerCurve = kCACornerCurveContinuous;
+        view.layer.masksToBounds = YES;
+        UIVisualEffectView *glass = objc_getAssociatedObject(view, YTKACESheetGlassAssociation);
+        glass.layer.cornerRadius = 28.0;
+        glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
+            kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+        YTKACEAttachPressToControls(view, 0);
+        YTKACEDebugLog(@"fsbar", @"activity glass %@ %.0fx%.0f", NSStringFromClass(controller.class),
+                       CGRectGetWidth(view.bounds), CGRectGetHeight(view.bounds));
+        return;
+    }
     // Save to playlist keeps YouTube's own rows and window (no rebuild, no page
     // sheet) but takes the same panel glass as the sleep timer menu, applied to
     // the draggable panel below instead of being skipped.
@@ -606,6 +656,7 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
     sheet.backgroundColor = UIColor.clearColor;
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
+    YTKACEClearFullPanelFills(sheet, sheet, glass, 0);
 }
 
 // Every button in one of our sheets or popups gets the same tiny held-down
@@ -706,6 +757,16 @@ static void YTKACESheetWillAppear(UIViewController *receiver, SEL selector, BOOL
     if (!YTKACESheetGlassEnabled()) return;
     [receiver.view layoutIfNeeded];
     YTKACEApplySheetGlass(receiver);
+}
+
+static void YTKACEActivityWillAppear(UIViewController *receiver, SEL selector, BOOL animated) {
+    if (OriginalActivityWillAppear != NULL) {
+        ((void (*)(id, SEL, BOOL))OriginalActivityWillAppear)(receiver, selector, animated);
+    }
+    if (!YTKACESheetGlassEnabled()) return;
+    [receiver.view layoutIfNeeded];
+    YTKACEApplySheetGlass(receiver);
+    YTKACEApplySheetGlassLater(receiver);
 }
 
 static void YTKACEApplyModalGlass(UIView *modal) {
@@ -822,6 +883,8 @@ static void YTKACEContextualLayout(UIViewController *receiver, SEL selector) {
 
 __attribute__((constructor)) static void YTKACEInstallGlassSheets(void) {
     if (!YTKACELiquidGlassAvailable()) return;
+    YTKACEInstallInstanceHook(@"UIActivityViewController", @"viewWillAppear:",
+                              (IMP)YTKACEActivityWillAppear, &OriginalActivityWillAppear);
     YTKACEInstallInstanceHook(@"YTBottomSheetController", @"viewWillLayoutSubviews",
                               (IMP)YTKACESheetLayout, &OriginalSheetLayout);
     YTKACEInstallInstanceHook(@"YTBottomSheetController", @"viewDidAppear:",
