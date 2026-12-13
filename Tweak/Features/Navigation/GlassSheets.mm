@@ -236,14 +236,6 @@ static UIVisualEffect *YTKACESheetGlassEffect(void) {
     if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
     }
-    // The system sheets in this app sit over a dimmed backdrop; our panel glass
-    // has no dimming of its own, so a light tint here keeps dark text readable
-    // when the content behind is bright (comments, Gemini, a white video).
-    SEL tintSelector = NSSelectorFromString(@"setTintColor:");
-    if ([effect respondsToSelector:tintSelector]) {
-        ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
-                                              [UIColor colorWithWhite:0.0 alpha:0.28]);
-    }
     return effect;
 }
 
@@ -473,9 +465,10 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
         [sheet.view setNeedsLayout];
         [sheet.view layoutIfNeeded];
         if (YTKACEControllerHasTextInput(sheet)) return NO;
-        // Save to playlist goes up as an iOS sheet too: it keeps YouTube's own
-        // rows and "New playlist", and gets the same system glass and dimming
-        // as the quality and gear menus. Only rebuilding its rows was unsafe.
+        // Save to playlist keeps YouTube's own sheet, rows and "New playlist".
+        // Making it a native page sheet left its content opaque, with a huge
+        // blank top and the "Nueva playlist" footer over the last playlist.
+        if (YTKACEIsPlaylistSheet(sheet)) return NO;
         if (YTKACESheetPanel(sheet) == nil) return NO;
         YTKACEYouTubeSheetWidth(sheet);
         sheet.transitioningDelegate = nil;
@@ -590,6 +583,20 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    // A light black scrim over the glass is what keeps white text readable when
+    // the video behind is bright. The system's own sheet gets this from its
+    // dimming view; our panels have to paint it themselves.
+    static const NSInteger scrimTag = 0x59544B;
+    UIView *scrim = [glass.contentView viewWithTag:scrimTag];
+    if (scrim == nil) {
+        scrim = [UIView new];
+        scrim.tag = scrimTag;
+        scrim.userInteractionEnabled = NO;
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.24];
+        [glass.contentView insertSubview:scrim atIndex:0];
+    }
+    scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    scrim.frame = glass.contentView.bounds;
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
     else if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
     glass.frame = sheet.bounds;
