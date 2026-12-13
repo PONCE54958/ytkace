@@ -1255,3 +1255,8 @@
 "Darker" = "Темніше";
 "Softer" = "М'якше";
 "Almost White" = "Майже білий";
+"Still Frame Thumbnails" = "Кадри замість мініатюр";
+"Show a frame from the video instead of the thumbnail." = "Показувати кадр із відео замість мініатюри.";
+"Start" = "Початок";
+"Middle" = "Середина";
+"End" = "Кінець";
