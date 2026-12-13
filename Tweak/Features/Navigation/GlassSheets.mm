@@ -177,9 +177,23 @@ static BOOL YTKACEIsSheetContainer(UIView *view) {
     dispatch_once(&onceToken, ^{
         names = [NSSet setWithArray:@[@"YTDraggableView", @"YTDialogContainerScrollView", @"GOODialogView",
                                       @"YTContextualWrapView", @"YTActionSheetHeaderView", @"UIScrollView",
-                                      @"GOODialogContentView", @"YTMinimumWidthDialogView"]];
+                                      @"GOODialogContentView", @"YTMinimumWidthDialogView",
+                                      @"YTSheetContainerView", @"YTSheetView", @"YTSheetBackgroundView"]];
     });
     return [names containsObject:NSStringFromClass(view.class)];
+}
+
+// YouTube paints some fills on the layer instead of the view, so clearing only
+// `backgroundColor` left those boxes in front of the glass.
+static void YTKACEClearFill(UIView *view) {
+    if (view == nil) return;
+    view.backgroundColor = UIColor.clearColor;
+    view.layer.backgroundColor = NULL;
+}
+
+static BOOL YTKACEIsDimmingView(UIView *view) {
+    NSString *name = NSStringFromClass(view.class).lowercaseString;
+    return [name containsString:@"dimming"] || [name containsString:@"scrim"];
 }
 
 static BOOL YTKACEIsELMRoot(UIView *view) {
@@ -203,7 +217,7 @@ static void YTKACEClearELMBackground(UIView *view, UIView *sheet, NSInteger dept
             if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
                 ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
             } else {
-                subview.backgroundColor = UIColor.clearColor;
+                YTKACEClearFill(subview);
             }
         }
         YTKACEClearELMBackground(subview, sheet, depth + 1);
@@ -213,15 +227,16 @@ static void YTKACEClearELMBackground(UIView *view, UIView *sheet, NSInteger dept
 static void YTKACEClearSheetBackgrounds(UIView *view, UIView *sheet, UIView *glass, NSInteger depth) {
     if (depth > 10) return;
     for (UIView *subview in view.subviews) {
-        if (subview == glass) continue;
+        if (subview == glass || subview.tag == 0x59544B) continue;
         if (YTKACEIsELMRoot(subview)) {
             YTKACEClearELMBackground(subview, sheet, 0);
             continue;
         }
         if (YTKACEIsELMView(subview)) continue;
-        if ((YTKACEIsSheetContainer(subview) && YTKACEColorIsSolid(subview.backgroundColor)) ||
+        if ((YTKACEIsSheetContainer(subview) &&
+             (YTKACEColorIsSolid(subview.backgroundColor) || subview.layer.backgroundColor != NULL)) ||
             YTKACEIsPlainLabelBackground(subview)) {
-            subview.backgroundColor = UIColor.clearColor;
+            YTKACEClearFill(subview);
         }
         YTKACEClearSheetBackgrounds(subview, sheet, glass, depth + 1);
     }
@@ -236,23 +251,54 @@ static void YTKACEClearFullPanelFills(UIView *view, UIView *sheet, UIView *glass
     const CGFloat sheetWidth = MAX(1.0, CGRectGetWidth(sheet.bounds));
     const CGFloat sheetHeight = MAX(1.0, CGRectGetHeight(sheet.bounds));
     for (UIView *subview in view.subviews) {
-        if (subview == glass) continue;
+        if (subview == glass || subview.tag == 0x59544B) continue;
         if (![subview isKindOfClass:UIControl.class]) {
             const CGFloat width = CGRectGetWidth(subview.bounds);
             const CGFloat height = CGRectGetHeight(subview.bounds);
-            const BOOL big = width >= sheetWidth * 0.8 && height >= sheetHeight * 0.4;
-            if (big && subview.layer.cornerRadius < 6.0 &&
-                YTKACEColorIsSolid(subview.backgroundColor)) {
+            const BOOL big = width >= sheetWidth * 0.55 && height >= sheetHeight * 0.2 &&
+                width * height >= sheetWidth * sheetHeight * 0.2;
+            if (big && (YTKACEColorIsSolid(subview.backgroundColor) ||
+                        subview.layer.backgroundColor != NULL)) {
                 id node = nil;
                 @try { node = [subview valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
                 if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
                     ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
                 } else {
-                    subview.backgroundColor = UIColor.clearColor;
+                    YTKACEClearFill(subview);
                 }
             }
         }
         YTKACEClearFullPanelFills(subview, sheet, glass, depth + 1);
+    }
+}
+
+// The panel is only half of the problem: YouTube wraps its sheet in opaque
+// container views (YTSheetContainerView and friends). The glass samples what
+// is painted behind it, so an opaque wrapper turned it into a flat dark slab.
+// Clear those wrappers up to the window, but leave the dimming view alone: it
+// is what keeps the glass dark enough for white text, like the reference menus.
+static BOOL YTKACEIsSheetLikePanel(UIView *panel) {
+    NSUInteger steps = 0;
+    for (UIView *view = panel; view != nil && steps < 8; view = view.superview, steps++) {
+        NSString *name = NSStringFromClass(view.class);
+        if ([name containsString:@"Sheet"] || [name containsString:@"Presentation"] ||
+            [name containsString:@"EngagementPanel"] || [name isEqualToString:@"YTDraggableView"]) return YES;
+    }
+    return NO;
+}
+
+static void YTKACEClearBackdropChain(UIView *panel) {
+    UIWindow *window = panel.window;
+    NSUInteger steps = 0;
+    for (UIView *view = panel.superview; view != nil && view != window && steps < 12;
+         view = view.superview, steps++) {
+        if (YTKACEIsDimmingView(view) || [view isKindOfClass:UIVisualEffectView.class]) continue;
+        if (view.layer.cornerRadius > 0.0 || YTKACEColorIsSolid(view.backgroundColor)) {
+            YTKACEClearFill(view);
+            if (view.layer.shadowOpacity > 0.0) view.layer.shadowOpacity = 0.0;
+        } else if (view.layer.backgroundColor != NULL) {
+            view.layer.backgroundColor = NULL;
+        }
     }
 }
 
@@ -550,22 +596,51 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     if (!YTKACESheetGlassEnabled() || !controller.isViewLoaded) return;
     // The system share sheet is a UIActivityViewController: it has none of
     // YouTube's draggable classes, so it was skipped and stayed solid black.
-    // Give it the same glass and clear its flat background.
+    // Glass the sheet itself, not the full-screen root: the root also holds the
+    // dimming and the presentation backdrop, which hid our glass and left the
+    // sheet opaque.
     Class activityClass = NSClassFromString(@"UIActivityViewController");
     if (activityClass != Nil && [controller isKindOfClass:activityClass]) {
-        UIView *view = controller.view;
-        if (CGRectIsEmpty(view.bounds)) return;
-        YTKACEApplyPanelGlass(view, 28.0);
-        view.layer.cornerRadius = 28.0;
-        view.layer.cornerCurve = kCACornerCurveContinuous;
-        view.layer.masksToBounds = YES;
-        UIVisualEffectView *glass = objc_getAssociatedObject(view, YTKACESheetGlassAssociation);
-        glass.layer.cornerRadius = 28.0;
+        UIView *root = controller.view;
+        if (CGRectIsEmpty(root.bounds)) return;
+        UIView *target = controller.presentationController.presentedView;
+        const CGFloat rootHeight = CGRectGetHeight(root.bounds);
+        const CGFloat rootWidth = CGRectGetWidth(root.bounds);
+        if (target == nil || CGRectIsEmpty(target.bounds) ||
+            CGRectGetHeight(target.bounds) >= rootHeight * 0.98) {
+            target = nil;
+            CGFloat bestArea = 0.0;
+            for (UIView *subview in root.subviews) {
+                if (YTKACEIsDimmingView(subview) || subview.alpha < 0.05) continue;
+                const CGFloat width = CGRectGetWidth(subview.bounds);
+                const CGFloat height = CGRectGetHeight(subview.bounds);
+                if (width < rootWidth * 0.7 || height < 180.0 || height >= rootHeight * 0.95) continue;
+                if (width * height > bestArea) {
+                    bestArea = width * height;
+                    target = subview;
+                }
+            }
+        }
+        if (target == nil || target == root) {
+            YTKACEApplyPanelGlass(root, 28.0);
+            target = root;
+        } else {
+            if (target.layer.cornerRadius < 8.0) {
+                target.layer.cornerRadius = 28.0;
+                target.layer.cornerCurve = kCACornerCurveContinuous;
+            }
+            target.layer.masksToBounds = YES;
+            YTKACEApplyPanelGlass(target, 28.0);
+        }
+        UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
+        const CGFloat radius = target.layer.cornerRadius > 0.0 ? target.layer.cornerRadius : 28.0;
+        glass.layer.cornerRadius = radius;
         glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
             kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-        YTKACEAttachPressToControls(view, 0);
-        YTKACEDebugLog(@"fsbar", @"activity glass %@ %.0fx%.0f", NSStringFromClass(controller.class),
-                       CGRectGetWidth(view.bounds), CGRectGetHeight(view.bounds));
+        YTKACEAttachPressToControls(target, 0);
+        YTKACEDebugLog(@"fsbar", @"activity glass %@ on %@ %.0fx%.0f", NSStringFromClass(controller.class),
+                       NSStringFromClass(target.class),
+                       CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
         return;
     }
     // Save to playlist keeps YouTube's own rows and window (no rebuild, no page
@@ -633,28 +708,44 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // A light black scrim over the glass is what keeps white text readable when
-    // the video behind is bright. The system's own sheet gets this from its
-    // dimming view; our panels have to paint it themselves.
+    // The dark dimming sits *behind* the glass, not on top of it, so the glass
+    // frosts it the same way the reference menus frost YouTube's own dimming
+    // view. A scrim painted over the glass looked like a flat dark rectangle.
     static const NSInteger scrimTag = 0x59544B;
-    UIView *scrim = [glass.contentView viewWithTag:scrimTag];
+    UIView *scrim = [sheet viewWithTag:scrimTag];
     if (scrim == nil) {
         scrim = [UIView new];
         scrim.tag = scrimTag;
         scrim.userInteractionEnabled = NO;
-        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.24];
-        [glass.contentView insertSubview:scrim atIndex:0];
+        scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
     }
-    scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    scrim.frame = glass.contentView.bounds;
+    // An earlier build nested a light material inside the glass; remove it so
+    // the sheet keeps the same frosted body as the What's New panel.
+    static const NSInteger frostTag = 0x59465254;
+    UIView *staleFrost = [glass.contentView viewWithTag:frostTag];
+    [staleFrost removeFromSuperview];
+    UIView *staleScrim = [glass.contentView viewWithTag:scrimTag];
+    [staleScrim removeFromSuperview];
+
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
-    else if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
+    if (scrim.superview != sheet) [sheet insertSubview:scrim aboveSubview:glass];
+    else if ([sheet.subviews indexOfObjectIdenticalTo:scrim] < [sheet.subviews indexOfObjectIdenticalTo:glass]) {
+        [sheet insertSubview:scrim aboveSubview:glass];
+    }
+    if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
     glass.frame = sheet.bounds;
+    scrim.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
+    scrim.layer.cornerRadius = radius;
+    scrim.layer.cornerCurve = kCACornerCurveContinuous;
+    scrim.layer.masksToBounds = YES;
     glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
-    sheet.backgroundColor = UIColor.clearColor;
+    scrim.layer.maskedCorners = glass.layer.maskedCorners;
+    YTKACEClearFill(sheet);
+    if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
     YTKACEClearFullPanelFills(sheet, sheet, glass, 0);
 }
@@ -682,14 +773,33 @@ void YTKACEApplyAIGlassToView(UIView *root) {
         [queue removeObjectAtIndex:0];
         visited++;
         if (YTKACEPanelNodeIsAI(view)) {
+            // Climb to the panel-sized ancestor, not the first big one: in
+            // fullscreen the first match can be the whole player, and glassing
+            // that put the effect behind the entire screen.
+            UIView *best = nil;
+            CGFloat bestScore = 0.0;
             for (UIView *candidate = view; candidate != nil; candidate = candidate.superview) {
                 const CGSize size = candidate.bounds.size;
-                if (candidate.window == nil || size.width < 220.0 || size.height < 180.0) continue;
+                UIWindow *window = candidate.window;
+                if (window == nil) continue;
+                const CGFloat maxWidth = CGRectGetWidth(window.bounds) * 0.99;
+                const CGFloat maxHeight = CGRectGetHeight(window.bounds) * 0.9;
+                if (size.width < 220.0 || size.height < 180.0 ||
+                    size.width > maxWidth || size.height > maxHeight) continue;
+                CGFloat score = size.width * size.height;
+                NSString *name = NSStringFromClass(candidate.class);
+                if ([name containsString:@"Panel"] || [name containsString:@"Sheet"]) score *= 1.5;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+            if (best != nil) {
                 YTKACEDebugLog(@"aipanel", @"fallback glass on %@ %.0fx%.0f",
-                               NSStringFromClass(candidate.class),
-                               size.width, size.height);
-                YTKACEApplyPanelGlass(candidate, 24.0);
-                YTKACEAttachPressToControls(candidate, 0);
+                               NSStringFromClass(best.class),
+                               CGRectGetWidth(best.bounds), CGRectGetHeight(best.bounds));
+                YTKACEApplyPanelGlass(best, 24.0);
+                YTKACEAttachPressToControls(best, 0);
                 return;
             }
         }
@@ -732,7 +842,10 @@ static void YTKACEEngagementPanelLayout(UIView *receiver, SEL selector) {
 
 static void YTKACEApplySheetGlassLater(UIViewController *controller) {
     __weak UIViewController *weakController = controller;
-    for (NSNumber *delay in @[@0.05, @0.15, @0.3, @0.5, @0.8, @1.2]) {
+    // Gemini and the share sheet build their content (and repaint their fills)
+    // well after the presentation animation, so keep re-skinning for a few
+    // seconds instead of stopping at 1.2 s and losing the glass again.
+    for (NSNumber *delay in @[@0.05, @0.15, @0.3, @0.5, @0.8, @1.2, @2.0, @3.0, @4.5, @6.0]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             UIViewController *strong = weakController;
