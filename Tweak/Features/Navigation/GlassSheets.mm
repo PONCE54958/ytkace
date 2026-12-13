@@ -236,6 +236,14 @@ static UIVisualEffect *YTKACESheetGlassEffect(void) {
     if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
     }
+    // The system sheets in this app sit over a dimmed backdrop; our panel glass
+    // has no dimming of its own, so a light tint here keeps dark text readable
+    // when the content behind is bright (comments, Gemini, a white video).
+    SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+    if ([effect respondsToSelector:tintSelector]) {
+        ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                              [UIColor colorWithWhite:0.0 alpha:0.28]);
+    }
     return effect;
 }
 
@@ -350,7 +358,10 @@ static void YTKACEFitNativeSheet(UIViewController *sheet) {
     YTKACENarrowNativeSheet(sheet);
     SEL dimmingGetter = NSSelectorFromString(@"dimmingView");
     UIView *dimming = [sheet respondsToSelector:dimmingGetter] ? ((id (*)(id, SEL))objc_msgSend)(sheet, dimmingGetter) : nil;
-    if ([dimming isKindOfClass:UIView.class]) dimming.hidden = YES;
+    // Keep YouTube's dimming behind the native sheet. Quality and the gear
+    // menu use it, and it is what keeps their glass dark enough to read; hiding
+    // it left white text over a bright video.
+    if ([dimming isKindOfClass:UIView.class]) dimming.hidden = NO;
     sheet.view.backgroundColor = UIColor.clearColor;
     UIView *panel = YTKACESheetPanel(sheet);
     if (panel == nil) return;
@@ -462,8 +473,9 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
         [sheet.view setNeedsLayout];
         [sheet.view layoutIfNeeded];
         if (YTKACEControllerHasTextInput(sheet)) return NO;
-        // Save to playlist keeps YouTube's sheet and its own glass.
-        if (YTKACEIsPlaylistSheet(sheet)) return NO;
+        // Save to playlist goes up as an iOS sheet too: it keeps YouTube's own
+        // rows and "New playlist", and gets the same system glass and dimming
+        // as the quality and gear menus. Only rebuilding its rows was unsafe.
         if (YTKACESheetPanel(sheet) == nil) return NO;
         YTKACEYouTubeSheetWidth(sheet);
         sheet.transitioningDelegate = nil;

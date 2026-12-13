@@ -57,7 +57,84 @@ static BOOL YTKACEIslandEnabled(void) {
 
 @end
 
-static UIWindow *YTKACEGlobalWindow(void) {
+// A display link keeps its target alive, so it ticks through a proxy that only
+// holds the wave view weakly. Without it the bars would freeze the moment the
+// capsule left the screen and never be released.
+@interface YTKACEWeakDisplayLinkProxy : NSObject
+@property(nonatomic, weak) id target;
++ (instancetype)proxyWithTarget:(id)target;
+@end
+
+@implementation YTKACEWeakDisplayLinkProxy
++ (instancetype)proxyWithTarget:(id)target {
+    YTKACEWeakDisplayLinkProxy *proxy = [YTKACEWeakDisplayLinkProxy new];
+    proxy.target = target;
+    return proxy;
+}
+- (id)forwardingTargetForSelector:(SEL)selector {
+    return self.target;
+}
+@end
+
+// Four short bars that move only while audio is playing, the way the real
+// Dynamic Island shows a live activity. Drawn by hand so it stays crisp at
+// every scale and does not need an image asset.
+@interface YTKACEIslandWaveView : UIView
+@property(nonatomic, assign) CGFloat phase;
+@property(nonatomic, assign) BOOL playing;
+@property(nonatomic, strong) CADisplayLink *link;
+@end
+
+@implementation YTKACEIslandWaveView
+- (void)setPhase:(CGFloat)phase {
+    _phase = phase;
+    [self setNeedsDisplay];
+}
+- (void)setPlaying:(BOOL)playing {
+    if (_playing == playing) return;
+    _playing = playing;
+    [self updateLink];
+    [self setNeedsDisplay];
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self updateLink];
+}
+- (void)updateLink {
+    if (self.playing && self.window != nil) {
+        if (self.link != nil) return;
+        self.link = [CADisplayLink displayLinkWithTarget:
+            [YTKACEWeakDisplayLinkProxy proxyWithTarget:self] selector:@selector(tick)];
+        [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        return;
+    }
+    [self.link invalidate];
+    self.link = nil;
+}
+- (void)tick {
+    self.phase += 0.16;
+    [self setNeedsDisplay];
+}
+- (void)drawRect:(CGRect)rect {
+    (void)rect;
+    const CGFloat width = CGRectGetWidth(self.bounds);
+    const CGFloat height = CGRectGetHeight(self.bounds);
+    const NSUInteger bars = 4;
+    const CGFloat gap = 2.0;
+    const CGFloat barWidth = MAX(1.5, (width - gap * (bars - 1)) / bars);
+    [[UIColor colorWithWhite:1.0 alpha:self.playing ? 0.95 : 0.35] setFill];
+    for (NSUInteger index = 0; index < bars; index++) {
+        CGFloat wave = sin(self.phase + index * 0.9);
+        CGFloat scale = self.playing ? 0.45 + 0.55 * fabs(wave) : 0.28;
+        CGFloat barHeight = MAX(3.0, height * scale);
+        CGRect bar = CGRectMake(index * (barWidth + gap),
+                                (height - barHeight) * 0.5, barWidth, barHeight);
+        UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:bar
+                                                       cornerRadius:barWidth * 0.5];
+        [path fill];
+    }
+}
+@end
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] ||
             scene.activationState != UISceneActivationStateForegroundActive) {
@@ -164,6 +241,11 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 @property(nonatomic, strong) UIButton *playButton;
 @property(nonatomic, strong) UIButton *closeButton;
 @property(nonatomic, strong) UIButton *collapseButton;
+@property(nonatomic, strong) UIView *compactView;
+@property(nonatomic, strong) UIImageView *compactArtwork;
+@property(nonatomic, strong) UILabel *compactTitle;
+@property(nonatomic, strong) YTKACEIslandWaveView *waveView;
+@property(nonatomic, assign) CGFloat wavePhase;
 @property(nonatomic, strong) YTKACEMiniProgressView *progressView;
 @property(nonatomic, strong) NSTimer *positionTimer;
 @property(nonatomic, assign) BOOL interacting;
@@ -277,6 +359,27 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     self.progressView.userInteractionEnabled = NO;
     [self.content addSubview:self.progressView];
 
+    // Compact island: album art, title and live bars inside the black capsule.
+    self.compactView = [UIView new];
+    self.compactView.userInteractionEnabled = NO;
+    [self.content addSubview:self.compactView];
+    self.compactArtwork = [UIImageView new];
+    self.compactArtwork.contentMode = UIViewContentModeScaleAspectFill;
+    self.compactArtwork.clipsToBounds = YES;
+    self.compactArtwork.layer.cornerRadius = 8.0;
+    self.compactArtwork.layer.cornerCurve = kCACornerCurveContinuous;
+    self.compactArtwork.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    [self.compactView addSubview:self.compactArtwork];
+    self.compactTitle = [UILabel new];
+    self.compactTitle.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+    self.compactTitle.textColor = UIColor.whiteColor;
+    self.compactTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.compactView addSubview:self.compactTitle];
+    self.waveView = [YTKACEIslandWaveView new];
+    self.waveView.backgroundColor = UIColor.clearColor;
+    [self.compactView addSubview:self.waveView];
+    self.compactView.hidden = YES;
+
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTap)];
     tap.delegate = self;
@@ -352,11 +455,17 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 - (void)applyFrame:(CGRect)frame {
     const BOOL island = YTKACEIslandEnabled() && self.island;
     const BOOL collapsed = island && !self.islandExpanded;
-    CGFloat radius = collapsed ? CGRectGetHeight(frame) * 0.5 : (island ? 22.0 : 12.0);
+    CGFloat radius = collapsed ? CGRectGetHeight(frame) * 0.5 : (island ? 44.0 : 12.0);
     self.card.bounds = CGRectMake(0.0, 0.0, frame.size.width, frame.size.height);
     self.card.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
     self.content.frame = self.card.bounds;
+    self.content.backgroundColor = UIColor.blackColor;
     self.content.layer.cornerRadius = radius;
+    self.content.layer.cornerCurve = kCACornerCurveContinuous;
+    self.content.layer.borderWidth = island ? 0.5 : 0.0;
+    self.content.layer.borderColor = island
+        ? [UIColor colorWithWhite:1.0 alpha:0.08].CGColor : UIColor.clearColor.CGColor;
+    self.card.layer.shadowOpacity = collapsed ? 0.0 : 0.35;
     self.card.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.card.bounds
                                                             cornerRadius:radius].CGPath;
     [CATransaction begin];
@@ -365,35 +474,64 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     [CATransaction commit];
     CGFloat width = frame.size.width;
     CGFloat height = frame.size.height;
+
+    self.compactView.hidden = !collapsed;
+    self.compactView.frame = CGRectMake(0.0, 0.0, width, height);
+    self.artworkView.hidden = collapsed || !self.audio;
+    self.shade.hidden = collapsed;
+    self.progressView.hidden = collapsed;
+    self.compactArtwork.hidden = NO;
+    self.waveView.hidden = NO;
+
     if (collapsed) {
         self.closeButton.hidden = YES;
         self.collapseButton.hidden = YES;
-        self.playButton.frame = CGRectMake(width - 40.0, (height - 36.0) * 0.5, 36.0, 36.0);
+        self.playButton.hidden = YES;
+        const CGFloat artSide = MIN(23.0, height - 12.0);
+        self.compactArtwork.frame = CGRectMake(6.0, (height - artSide) * 0.5,
+                                               artSide, artSide);
+        const CGFloat waveWidth = 20.0;
+        self.waveView.frame = CGRectMake(width - waveWidth - 8.0,
+                                        (height - 13.0) * 0.5, waveWidth, 13.0);
+        CGFloat titleX = CGRectGetMaxX(self.compactArtwork.frame) + 6.0;
+        self.compactTitle.frame = CGRectMake(titleX, 0.0,
+            MAX(0.0, CGRectGetMinX(self.waveView.frame) - titleX - 5.0), height);
     } else {
         self.closeButton.hidden = NO;
+        self.playButton.hidden = NO;
         self.collapseButton.hidden = !island;
         self.closeButton.frame = CGRectMake(width - 38.0, 2.0, 36.0, 36.0);
         self.collapseButton.frame = CGRectMake(width - 70.0, 3.0, 34.0, 34.0);
         self.playButton.frame = CGRectMake(2.0, height - 40.0, 38.0, 36.0);
+        self.progressView.frame = CGRectMake(0.0, height - 3.0, width, 3.0);
     }
-    self.progressView.frame = CGRectMake(0.0, height - 3.0, width, 3.0);
+    if (self.progressView.hidden) self.progressView.frame = CGRectZero;
     [self updateProgress];
 }
 
 - (CGRect)islandFrameInArea:(CGRect)area window:(UIWindow *)window {
-    const CGFloat margin = 10.0;
+    // Sit exactly on the hardware island: its top edge is about 48pt above
+    // where the safe area starts, and the compact island is 126 x 37. Matching
+    // those numbers is what makes it read as the real island instead of a pill
+    // floating below the notch.
+    const CGFloat top = MAX(6.0, window.safeAreaInsets.top - 48.0);
     if (!self.islandExpanded) {
-        CGFloat width = MIN(176.0, CGRectGetWidth(area) - margin * 2.0);
-        width = MAX(120.0, width);
-        CGFloat height = 40.0;
-        CGFloat x = CGRectGetMidX(window.bounds) - width * 0.5;
-        CGFloat y = MAX(window.safeAreaInsets.top + 6.0, margin);
-        return CGRectMake(x, y, width, height);
+        const CGFloat width = 126.0;
+        const CGFloat height = 37.0;
+        return CGRectMake(CGRectGetMidX(window.bounds) - width * 0.5,
+                          top, width, height);
     }
-    CGSize size = [self cardSizeInArea:area];
-    CGFloat x = CGRectGetMidX(window.bounds) - size.width * 0.5;
-    CGFloat y = MAX(window.safeAreaInsets.top + 6.0, margin);
-    return CGRectMake(x, y, size.width, size.height);
+    CGFloat width = MIN(CGRectGetWidth(window.bounds) - 22.0, 371.0);
+    CGFloat height;
+    if (self.audio) {
+        height = MIN(width * 0.54, 280.0);
+    } else {
+        CGFloat aspect = [self aspectRatio];
+        height = aspect >= 1.0 ? width / aspect : width;
+    }
+    height = MIN(MAX(150.0, height), CGRectGetHeight(area) * 0.62);
+    return CGRectMake(CGRectGetMidX(window.bounds) - width * 0.5,
+                      top, width, height);
 }
 
 - (void)setIslandExpanded:(BOOL)expanded {
@@ -401,9 +539,14 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     _islandExpanded = expanded;
     UIWindow *window = YTKACEGlobalWindow();
     if (window == nil || self.card.superview != window) return;
+    UIImpactFeedbackGenerator *haptic =
+        [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [haptic impactOccurred];
     CGRect frame = [self islandFrameInArea:[self allowedAreaInWindow:window] window:window];
-    [UIView animateWithDuration:0.45 delay:0.0 usingSpringWithDamping:0.82
-          initialSpringVelocity:0.4
+    // The real island morphs with a spring and a slight overshoot; 0.72 damping
+    // gives that same small bounce without wobbling the video.
+    [UIView animateWithDuration:0.5 delay:0.0 usingSpringWithDamping:0.72
+          initialSpringVelocity:0.7
                         options:UIViewAnimationOptionAllowUserInteraction |
                                 UIViewAnimationOptionBeginFromCurrentState
                      animations:^{ [self applyFrame:frame]; }
@@ -635,7 +778,23 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     self.audio = [URL.path containsString:@"/Downloads/Audio/"];
     self.island = YTKACEIslandEnabled();
     self.artworkView.hidden = !self.audio;
-    self.artworkView.image = self.audio ? YTKACEMediaArtworkImage(URL) : nil;
+    UIImage *artwork = YTKACEMediaArtworkImage(URL);
+    self.artworkView.image = self.audio ? artwork : nil;
+    NSString *title = session.queueTitle;
+    if (title.length == 0) title = URL.lastPathComponent.stringByDeletingPathExtension;
+    self.compactTitle.text = title;
+    if (artwork != nil) {
+        self.compactArtwork.image = artwork;
+        self.compactArtwork.contentMode = UIViewContentModeScaleAspectFill;
+        self.compactArtwork.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    } else {
+        self.compactArtwork.image = [[UIImage systemImageNamed:@"play.rectangle.fill"]
+            imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        self.compactArtwork.tintColor = UIColor.whiteColor;
+        self.compactArtwork.contentMode = UIViewContentModeCenter;
+        self.compactArtwork.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    }
+    self.waveView.playing = session.player.rate != 0.0f;
     UIImageSymbolConfiguration *configuration =
         [UIImageSymbolConfiguration configurationWithPointSize:15.0
                                                         weight:UIImageSymbolWeightBold];
