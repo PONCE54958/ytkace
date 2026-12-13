@@ -135,6 +135,8 @@ static BOOL YTKACEIslandEnabled(void) {
     }
 }
 @end
+
+static UIWindow *YTKACEGlobalWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] ||
             scene.activationState != UISceneActivationStateForegroundActive) {
