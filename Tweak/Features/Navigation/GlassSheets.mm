@@ -743,42 +743,23 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // The dark dimming sits *behind* the glass, not on top of it, so the glass
-    // frosts it the same way the reference menus frost YouTube's own dimming
-    // view. A scrim painted over the glass looked like a flat dark rectangle.
+    // The player settings sheet and the share sheet are iOS's own Liquid
+    // Glass: just the effect over the dimmed content. Any extra scrim or
+    // material we paint on top turns it into a dark slab, so remove the ones
+    // earlier builds added and keep only the glass.
     static const NSInteger scrimTag = 0x59544B;
-    UIView *scrim = [sheet viewWithTag:scrimTag];
-    if (scrim == nil) {
-        scrim = [UIView new];
-        scrim.tag = scrimTag;
-        scrim.userInteractionEnabled = NO;
-        scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
-    }
-    // An earlier build nested a light material inside the glass; remove it so
-    // the sheet keeps the same frosted body as the What's New panel.
     static const NSInteger frostTag = 0x59465254;
-    UIView *staleFrost = [glass.contentView viewWithTag:frostTag];
-    [staleFrost removeFromSuperview];
-    UIView *staleScrim = [glass.contentView viewWithTag:scrimTag];
-    [staleScrim removeFromSuperview];
+    [[sheet viewWithTag:scrimTag] removeFromSuperview];
+    [[glass.contentView viewWithTag:scrimTag] removeFromSuperview];
+    [[glass.contentView viewWithTag:frostTag] removeFromSuperview];
 
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
-    if (scrim.superview != sheet) [sheet insertSubview:scrim aboveSubview:glass];
-    else if ([sheet.subviews indexOfObjectIdenticalTo:scrim] < [sheet.subviews indexOfObjectIdenticalTo:glass]) {
-        [sheet insertSubview:scrim aboveSubview:glass];
-    }
-    if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
+    else if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
     glass.frame = sheet.bounds;
-    scrim.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
-    scrim.layer.cornerRadius = radius;
-    scrim.layer.cornerCurve = kCACornerCurveContinuous;
-    scrim.layer.masksToBounds = YES;
     glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
-    scrim.layer.maskedCorners = glass.layer.maskedCorners;
     YTKACEClearFill(sheet);
     if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);

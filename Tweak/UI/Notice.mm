@@ -142,7 +142,9 @@ BOOL YTKACEShowGlassPanel(NSString *title,
     overlay.tag = tag;
     overlay.frame = window.bounds;
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.5];
+    // Same as the player settings sheet: the glass blurs the app behind it.
+    // A heavy dim turned the popup into a flat dark card instead of glass.
+    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.16];
     [window addSubview:overlay];
 
     const CGFloat width = MIN(360.0, CGRectGetWidth(window.bounds) - 36.0);
