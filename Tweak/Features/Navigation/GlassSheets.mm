@@ -80,12 +80,19 @@ static BOOL YTKACESheetGlassEnabled(void) {
 static BOOL YTKACETextAsksForPlaylist(NSString *text) {
     if (text.length == 0) return NO;
     NSString *lower = text.lowercaseString;
-    for (NSString *needle in @[@"new playlist", @"nueva lista de reproducción", @"nueva lista",
-                               @"create playlist", @"crear lista de reproducción", @"crear lista",
+    // YouTube's Spanish UI says "Nueva playlist" (not "Nueva lista"), and the
+    // sheet's own title is just "Guardar en…". Missing those made the Save
+    // sheet look like an ordinary bottom sheet, so it was converted to a page
+    // sheet: huge blank top, and "Nueva playlist" over the last playlist.
+    for (NSString *needle in @[@"new playlist", @"nueva playlist", @"new list", @"nueva lista",
+                               @"create playlist", @"crear playlist", @"crear lista de reproducción",
+                               @"crear lista",
                                @"save to playlist", @"guardar en una lista", @"guardar en lista",
+                               @"guardar en playlist", @"guardar en",
                                @"save video to", @"guardar vídeo en", @"guardar video en",
                                @"save to watch later", @"guardar para ver más tarde",
-                               @"add to playlist", @"añadir a la lista", @"agregar a la lista"]) {
+                               @"add to playlist", @"añadir a la lista", @"añadir a playlist",
+                               @"agregar a la lista", @"agregar a playlist"]) {
         if ([lower containsString:needle]) return YES;
     }
     return NO;
@@ -101,6 +108,9 @@ static BOOL YTKACEControllerHasPlaylistContent(UIViewController *controller) {
         visited++;
         if (YTKACETextAsksForPlaylist(view.accessibilityLabel) ||
             YTKACETextAsksForPlaylist(view.accessibilityIdentifier)) return YES;
+        // The title and rows can arrive after the sheet is presented. A view
+        // class that is itself about playlists is a reliable early signal.
+        if ([NSStringFromClass(view.class).lowercaseString containsString:@"playlist"]) return YES;
         if ([view isKindOfClass:UILabel.class]) {
             UILabel *label = (UILabel *)view;
             if (YTKACETextAsksForPlaylist(label.text) ||
@@ -110,6 +120,20 @@ static BOOL YTKACEControllerHasPlaylistContent(UIViewController *controller) {
             UIButton *button = (UIButton *)view;
             if (YTKACETextAsksForPlaylist(button.currentTitle) ||
                 YTKACETextAsksForPlaylist(button.titleLabel.text)) return YES;
+        }
+        // Texture and YouTube's Elements text are not UILabels: their text
+        // lives on the backing node, so "Nueva playlist" and the sheet title
+        // were invisible to the check above.
+        NSString *viewName = NSStringFromClass(view.class);
+        if ([viewName isEqualToString:@"_ASDisplayView"] || [viewName containsString:@"TextNode"]) {
+            id node = nil;
+            @try { node = [view valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+            if (node == nil) node = view;
+            id text = nil;
+            @try { text = [node valueForKey:@"attributedText"]; } @catch (__unused NSException *exception) {}
+            if ([text isKindOfClass:NSAttributedString.class] &&
+                YTKACETextAsksForPlaylist(((NSAttributedString *)text).string)) return YES;
+            if ([text isKindOfClass:NSString.class] && YTKACETextAsksForPlaylist(text)) return YES;
         }
         for (UIView *subview in view.subviews) [queue addObject:subview];
     }
@@ -545,7 +569,18 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
         // Making it a native page sheet left its content opaque, with a huge
         // blank top and the "Nueva playlist" footer over the last playlist.
         if (YTKACEIsPlaylistSheet(sheet)) return NO;
-        if (YTKACESheetPanel(sheet) == nil) return NO;
+        UIView *panel = YTKACESheetPanel(sheet);
+        if (panel == nil) return NO;
+        // Even when the text isn't readable yet, a tall sheet must stay
+        // YouTube's: a page sheet anchors its bottom sheet low and leaves a
+        // huge blank area above the title, like Save to playlist did.
+        const CGFloat screenHeight = CGRectGetHeight(UIScreen.mainScreen.bounds);
+        const CGFloat panelHeight = CGRectGetHeight(panel.bounds);
+        if (screenHeight > 1.0 && panelHeight > screenHeight * 0.62) {
+            YTKACEDebugLog(@"sheetplaylist", @"keep tall sheet %@ %.0f/%.0f",
+                           NSStringFromClass(sheet.class), panelHeight, screenHeight);
+            return NO;
+        }
         YTKACEYouTubeSheetWidth(sheet);
         sheet.transitioningDelegate = nil;
         sheet.modalPresentationStyle = UIModalPresentationPageSheet;
