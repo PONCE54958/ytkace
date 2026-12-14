@@ -1042,15 +1042,18 @@ static AVPictureInPictureController *YTKACELibraryPiPController(void) {
 
 - (void)startForBackground {
     AVPlayerLayer *layer = self.layer;
-    if (YTKACELibraryClaimsPiP()) {
-        [self silenceOtherControllers];
-    } else {
+    if (!YTKACELibraryClaimsPiP()) {
         [self restoreOtherControllers];
+        return;
     }
     if (!self.automatic || self.active || self.controller == nil ||
         layer.player == nil || layer.player.rate == 0.0f || self.owner.window == nil) {
+        // A paused or off-screen library player must not silence YouTube's own
+        // controller: that left the watch page unable to start PiP on a swipe.
+        [self restoreOtherControllers];
         return;
     }
+    [self silenceOtherControllers];
     // When automatic PiP is on, iOS starts it as the app leaves the foreground.
     // Starting it ourselves too made both requests race and one of them fail.
     if (@available(iOS 14.2, *)) {

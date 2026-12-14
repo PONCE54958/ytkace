@@ -38,6 +38,8 @@ BOOL YTKACEPiPUserStartActive(void);
 @property(nonatomic, assign) CFAbsoluteTime lastNativeStart;
 @property(nonatomic, assign) NSInteger fallbackGeneration;
 - (void)togglePiP;
+- (BOOL)startNativePiP;
+- (id)activeYouTubePlayer;
 @end
 
 @implementation YTKACEPiPCoordinator
@@ -283,7 +285,8 @@ double YTKACECurrentPlaybackRate(void);
 // YouTube's own PiP, like YouPiP: instant, and keeps speed, audio track
 // and quality because it's the same playback.
 - (BOOL)startNativePiP {
-    id local = YTKACEPiPIvar([self activeYouTubePlayer], "_playbackController");
+    id player = self.youtubePlayer ?: [self activeYouTubePlayer];
+    id local = YTKACEPiPIvar(player, "_playbackController");
     id pipController = YTKACEPiPIvar(local, "_playerPIPController");
     id ml = YTKACEPiPIvar(pipController, "_pipController");
     if (pipController == nil || ml == nil) {
@@ -563,10 +566,60 @@ static BOOL YTKACEPiPIsPlaybackPaused(id receiver, SEL selector, AVPictureInPict
     BOOL paused = OriginalIsPlaybackPaused != NULL &&
         ((BOOL (*)(id, SEL, id))OriginalIsPlaybackPaused)(receiver, selector, controller);
     if (![controller isKindOfClass:AVPictureInPictureController.class] || controller.isPictureInPictureActive) return paused;
-    const double rate = YTKACEPiPContentRate(controller);
+    // YouTube's own media-state events are the truth here: the sample buffer
+    // layer's timebase can sit at rate 0 while the video is playing, which made
+    // iOS think a playing video was paused and skip the automatic PiP when the
+    // app was swiped away. Only ask the layer when no state has arrived yet.
     NSNumber *tracked = objc_getAssociatedObject(receiver, YTKACEPiPPausedAssociation);
+    if (tracked != nil) return tracked.boolValue;
+    const double rate = YTKACEPiPContentRate(controller);
     if (rate >= 0.0) return rate == 0.0;
-    return tracked != nil ? tracked.boolValue : paused;
+    return paused;
+}
+
+// Swiping the app away relies on iOS's own automatic PiP, which only starts
+// when YouTube's controller says it may start by itself. When that flag is
+// off (or iOS misses the request), nothing opened even though the video kept
+// playing. This checks once, shortly after the app goes to the background,
+// and only starts PiP when nothing opened on its own, so it never races the
+// system or the button.
+static BOOL YTKACESwipeCandidate;
+
+// playerState 3 is playing; the speed value defaults to 1.0 even when paused,
+// so it cannot tell whether a swipe should open PiP.
+static BOOL YTKACESwipePlayerIsPlaying(id player) {
+    SEL state = NSSelectorFromString(@"playerState");
+    if (player == nil || ![player respondsToSelector:state]) return NO;
+    return ((long long (*)(id, SEL))objc_msgSend)(player, state) == 3;
+}
+
+static void YTKACESwipePiPStart(void) {
+    if (!YTKACESwipeCandidate) return;
+    YTKACESwipeCandidate = NO;
+    if (!YTKACEFeatureEnabled(YTKACEPiPKey)) return;
+    if (YTKACEFeatureEnabled(YTKACEPiPButtonOnlyKey)) return;
+    YTKACEDownloadPlaybackSession *library = YTKACEDownloadPlaybackSession.existingSession;
+    if (library.currentURL != nil && library.player.rate != 0.0f) return;
+    YTKACEPiPCoordinator *coordinator = YTKACEPiPCoordinator.sharedCoordinator;
+    if (!YTKACESwipePlayerIsPlaying(coordinator.youtubePlayer)) {
+        YTKACEDebugLog(@"pip", @"swipe: not playing, no fallback");
+        return;
+    }
+    id player = coordinator.youtubePlayer;
+    if (player != nil && YTKACEPlayerIsShorts(player) &&
+        YTKACEFeatureEnabled(@"YTKACE.Preference.Shorts.PiPDisabled")) {
+        YTKACEDebugLog(@"pip", @"swipe: Shorts PiP disabled");
+        return;
+    }
+    if (coordinator.nativeController.isPictureInPictureActive ||
+        coordinator.controller.isPictureInPictureActive) {
+        YTKACEDebugLog(@"pip", @"swipe: PiP already open");
+        return;
+    }
+    YTKACEDebugLog(@"pip", @"swipe: asking for native PiP");
+    if (![coordinator startNativePiP]) {
+        YTKACEDebugLog(@"pip", @"swipe: native controller unavailable");
+    }
 }
 
 // With one of YouTube's flags on, when PiP closes, any player YouTube thinks
@@ -615,6 +668,42 @@ static void YTKACEPiPFailed(id receiver, SEL selector, AVPictureInPictureControl
 }
 
 void YTKACEInstallPiPHooks(void) {
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
+        object:nil queue:NSOperationQueue.mainQueue
+        usingBlock:^(__unused NSNotification *note) {
+            // The overlay's responder chain is still intact here; keep the
+            // player so the swipe fallback works after the app is backgrounded.
+            YTKACEPiPCoordinator *coordinator = YTKACEPiPCoordinator.sharedCoordinator;
+            if (coordinator.youtubePlayer == nil) {
+                coordinator.youtubePlayer = [coordinator activeYouTubePlayer];
+            }
+            YTKACESwipeCandidate = YTKACESwipePlayerIsPlaying(coordinator.youtubePlayer);
+            YTKACEDebugLog(@"pip", @"swipe candidate=%@", YTKACESwipeCandidate ? @"YES" : @"NO");
+        }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification
+        object:nil queue:NSOperationQueue.mainQueue
+        usingBlock:^(__unused NSNotification *note) {
+            if (!YTKACESwipeCandidate) return;
+            // A short background task keeps the one-second check alive even
+            // when iOS suspends the app right after the swipe.
+            __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
+            UIApplication *application = UIApplication.sharedApplication;
+            task = [application beginBackgroundTaskWithName:@"YTKACEPiPSwipe"
+                                         expirationHandler:^{
+                if (task != UIBackgroundTaskInvalid) {
+                    [application endBackgroundTask:task];
+                    task = UIBackgroundTaskInvalid;
+                }
+            }];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                YTKACESwipePiPStart();
+                if (task != UIBackgroundTaskInvalid) {
+                    [application endBackgroundTask:task];
+                    task = UIBackgroundTaskInvalid;
+                }
+            });
+        }];
     YTKACEInstallInstanceHook(@"MLPIPControllerImpl", @"pictureInPictureController:failedToStartPictureInPictureWithError:",
                               (IMP)YTKACEPiPFailed, &OriginalPiPFailed);
     YTKACEInstallInstanceHook(@"YTIIosMediaHotConfig", @"enablePictureInPicture",
