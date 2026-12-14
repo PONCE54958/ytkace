@@ -48,10 +48,10 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     // Dark style is its own option and paints a black scrim above the glass.
     static const NSInteger materialTag = 0x594D4154;
     static const NSInteger scrimTag = 0x59544B;
-    const BOOL dark = YTKACEPlayerGlassStyle() == 2;
+    const BOOL darkStyle = YTKACEPlayerGlassStyle() == 2;
     UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:materialTag];
     UIView *scrim = [view viewWithTag:scrimTag];
-    if (dark) {
+    if (darkStyle) {
         [material removeFromSuperview];
         material = nil;
         if (scrim == nil) {
