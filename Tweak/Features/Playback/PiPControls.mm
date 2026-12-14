@@ -2,6 +2,7 @@
 #import "../../Runtime/Localization.h"
 #import "../../Runtime/Preferences.h"
 #import "../Downloads/DownloadCoordinator.h"
+#import "../Downloads/YTKACEDownloadPlayerController.h"
 #import "../Downloads/StreamResolver.h"
 #import "../../UI/Assets.h"
 #import "../../UI/Notice.h"
