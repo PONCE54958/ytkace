@@ -253,6 +253,35 @@ static BOOL YTKACEHasSystemGlass(UIView *root) {
     return NO;
 }
 
+// The share sheet keeps the system's own sheet backdrop as a sibling of its
+// content. Our glass goes underneath it, so the flat system backdrop covered
+// it and the sheet stayed dark. Hide the large system backdrops (never the
+// dimming) so only our glass remains.
+static BOOL YTKACEIsLargeBackdrop(UIView *view, UIView *reference) {
+    if (view == nil || reference == nil || YTKACEIsDimmingView(view)) return NO;
+    const CGFloat width = CGRectGetWidth(view.bounds);
+    const CGFloat height = CGRectGetHeight(view.bounds);
+    const CGFloat refWidth = MAX(1.0, CGRectGetWidth(reference.bounds));
+    const CGFloat refHeight = MAX(1.0, CGRectGetHeight(reference.bounds));
+    if (width < refWidth * 0.5 || height < refHeight * 0.3) return NO;
+    if ([view isKindOfClass:UIVisualEffectView.class]) return YES;
+    NSString *name = NSStringFromClass(view.class);
+    return [name containsString:@"Background"] || [name containsString:@"Backdrop"] ||
+        [name containsString:@"Blur"] || [name containsString:@"Material"];
+}
+
+static void YTKACEHideSystemBackdrops(UIView *root, UIView *reference, UIView *keep, NSInteger depth) {
+    if (root == nil || depth > 4) return;
+    for (UIView *subview in root.subviews) {
+        if (subview == keep) continue;
+        if (YTKACEIsLargeBackdrop(subview, reference)) {
+            subview.hidden = YES;
+            continue;
+        }
+        YTKACEHideSystemBackdrops(subview, reference, keep, depth + 1);
+    }
+}
+
 static BOOL YTKACEIsELMRoot(UIView *view) {
     return [NSStringFromClass(view.class) hasSuffix:@"ELMView"];
 }
@@ -839,6 +868,8 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
             glass.layer.cornerRadius = radius;
             glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+            YTKACEHideSystemBackdrops(target, target, glass, 0);
+            YTKACEHideSystemBackdrops(container, target, target, 0);
         } else {
             YTKACEClearSheetBackgrounds(target, target, nil, 0);
             YTKACEClearFullPanelFills(target, target, nil, 0);
@@ -919,52 +950,40 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // The player settings sheet and the share sheet are iOS's own Liquid
-    // Glass: just the effect over the dimmed content. Any extra scrim or
-    // material we paint on top turns it into a dark slab, so remove the ones
-    // earlier builds added and keep only the glass.
+    // Build 65's look: a dark scrim right above the glass, so the glass frosts
+    // it the same way the Settings toast and the native sheets frost YouTube's
+    // dimming. This is the tone the user wants for every panel.
     static const NSInteger scrimTag = 0x59544B;
+    static const NSInteger materialTag = 0x594D4154;
     static const NSInteger frostTag = 0x59465254;
-    [[sheet viewWithTag:scrimTag] removeFromSuperview];
+    [[sheet viewWithTag:materialTag] removeFromSuperview];
     [[glass.contentView viewWithTag:scrimTag] removeFromSuperview];
     [[glass.contentView viewWithTag:frostTag] removeFromSuperview];
+    UIView *scrim = [sheet viewWithTag:scrimTag];
+    if (scrim == nil) {
+        scrim = [UIView new];
+        scrim.tag = scrimTag;
+        scrim.userInteractionEnabled = NO;
+        scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    }
+    scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
 
-    // The player's settings sheet (the gear menu) gets its body from the
-    // contextual presentation: a dark frosted card with the video still
-    // visible behind. YouTube's own bottom sheets (Save, fullscreen Share)
-    // have no such card, so Liquid Glass alone looked thin and washed out
-    // there. This thin material is that card for those sheets; the gear menu
-    // keeps its own, untouched.
-    static const NSInteger materialTag = 0x594D4154;
-    UIVisualEffectView *material = (UIVisualEffectView *)[sheet viewWithTag:materialTag];
-    if (material == nil) {
-        material = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
-        material.tag = materialTag;
-        material.userInteractionEnabled = NO;
-        material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        material.layer.cornerCurve = kCACornerCurveContinuous;
-        [sheet insertSubview:material atIndex:0];
-    }
-    if (material != nil) {
-        if (material.superview != sheet) [sheet insertSubview:material atIndex:0];
-        else [sheet sendSubviewToBack:material];
-    }
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
-    // Glass goes directly above the material, with YouTube's content above both.
-    if (material != nil) [sheet insertSubview:glass aboveSubview:material];
-    else [sheet sendSubviewToBack:glass];
+    if (scrim.superview != sheet) [sheet insertSubview:scrim aboveSubview:glass];
+    else if ([sheet.subviews indexOfObjectIdenticalTo:scrim] < [sheet.subviews indexOfObjectIdenticalTo:glass]) {
+        [sheet insertSubview:scrim aboveSubview:glass];
+    }
+    if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
     glass.frame = sheet.bounds;
-    if (material != nil) material.frame = sheet.bounds;
+    scrim.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
+    scrim.layer.cornerRadius = radius;
+    scrim.layer.cornerCurve = kCACornerCurveContinuous;
+    scrim.layer.masksToBounds = YES;
     glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
-    if (material != nil) {
-        material.layer.cornerRadius = radius;
-        material.layer.maskedCorners = glass.layer.maskedCorners;
-        material.clipsToBounds = YES;
-    }
+    scrim.layer.maskedCorners = glass.layer.maskedCorners;
     YTKACEClearFill(sheet);
     if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);

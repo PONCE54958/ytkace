@@ -47,30 +47,10 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     } else {
         [view sendSubviewToBack:glass];
     }
-    // The timer alert and the player menus are not clear glass: they have a
-    // frosted material under it. Put the same base behind every toast, popup
-    // and menu so they all have the timer toast's tone.
+    // Build 65's tone: just the glass. A material or a light scrim here made
+    // the What's New popup and the toasts look lighter than the Settings toast.
     static const NSInteger materialTag = 0x594D4154;
-    UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:materialTag];
-    if (material == nil) {
-        material = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
-        material.tag = materialTag;
-        material.userInteractionEnabled = NO;
-        material.translatesAutoresizingMaskIntoConstraints = NO;
-        material.layer.cornerCurve = kCACornerCurveContinuous;
-        [view insertSubview:material atIndex:0];
-        [NSLayoutConstraint activateConstraints:@[
-            [material.topAnchor constraintEqualToAnchor:view.topAnchor],
-            [material.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
-            [material.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],
-            [material.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
-        ]];
-    }
-    [view insertSubview:glass aboveSubview:material];
-    material.layer.cornerRadius = view.layer.cornerRadius;
-    material.layer.maskedCorners = glass.layer.maskedCorners;
-    material.clipsToBounds = YES;
+    [[view viewWithTag:materialTag] removeFromSuperview];
     glass.layer.cornerRadius = view.layer.cornerRadius;
     view.backgroundColor = UIColor.clearColor;
     view.layer.shadowOpacity = 0.0;
@@ -171,7 +151,7 @@ BOOL YTKACEShowGlassPanel(NSString *title,
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // Same as the player settings sheet: the glass blurs the app behind it.
     // A heavy dim turned the popup into a flat dark card instead of glass.
-    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.16];
+    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.5];
     [window addSubview:overlay];
 
     const CGFloat width = MIN(360.0, CGRectGetWidth(window.bounds) - 36.0);
