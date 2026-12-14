@@ -175,7 +175,22 @@ BOOL YTKACEShowGlassPanel(NSString *title,
         UIViewAutoresizingFlexibleTopMargin |
         UIViewAutoresizingFlexibleBottomMargin;
     [overlay addSubview:panel];
-    YTKACEApplyGlassBackground(panel, YES);
+    const BOOL glassOn = YTKACEApplyGlassBackground(panel, YES);
+    if (glassOn) {
+        // The player's settings sheet is a dark frosted card, not just clear
+        // glass. Put the same thin material behind the glass so this popup
+        // matches it over bright or dark content.
+        UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
+        material.userInteractionEnabled = NO;
+        material.frame = panel.bounds;
+        material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        material.layer.cornerRadius = panel.layer.cornerRadius;
+        material.layer.cornerCurve = kCACornerCurveContinuous;
+        material.clipsToBounds = YES;
+        // The glass is already at index 0; this goes underneath it.
+        [panel insertSubview:material atIndex:0];
+    }
 
     UILabel *titleLabel = [UILabel new];
     titleLabel.text = title;

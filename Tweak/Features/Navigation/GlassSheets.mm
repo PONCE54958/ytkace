@@ -734,6 +734,15 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     }
 }
 
+static BOOL YTKACEIsContextualPanel(UIView *sheet) {
+    NSUInteger steps = 0;
+    for (UIView *view = sheet; view != nil && steps < 4; view = view.superview, steps++) {
+        NSString *name = NSStringFromClass(view.class);
+        if ([name containsString:@"Contextual"]) return YES;
+    }
+    return NO;
+}
+
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     UIVisualEffectView *glass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
     if (glass == nil) {
@@ -753,13 +762,45 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     [[glass.contentView viewWithTag:scrimTag] removeFromSuperview];
     [[glass.contentView viewWithTag:frostTag] removeFromSuperview];
 
+    // The player's settings sheet (the gear menu) gets its body from the
+    // contextual presentation: a dark frosted card with the video still
+    // visible behind. YouTube's own bottom sheets (Save, fullscreen Share)
+    // have no such card, so Liquid Glass alone looked thin and washed out
+    // there. This thin material is that card for those sheets; the gear menu
+    // keeps its own, untouched.
+    static const NSInteger materialTag = 0x594D4154;
+    UIVisualEffectView *material = (UIVisualEffectView *)[sheet viewWithTag:materialTag];
+    if (YTKACEIsContextualPanel(sheet)) {
+        [material removeFromSuperview];
+        material = nil;
+    } else if (material == nil) {
+        material = [[UIVisualEffectView alloc] initWithEffect:
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
+        material.tag = materialTag;
+        material.userInteractionEnabled = NO;
+        material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        material.layer.cornerCurve = kCACornerCurveContinuous;
+        [sheet insertSubview:material atIndex:0];
+    }
+    if (material != nil) {
+        if (material.superview != sheet) [sheet insertSubview:material atIndex:0];
+        else [sheet sendSubviewToBack:material];
+    }
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
-    else if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
+    // Glass goes directly above the material, with YouTube's content above both.
+    if (material != nil) [sheet insertSubview:glass aboveSubview:material];
+    else [sheet sendSubviewToBack:glass];
     glass.frame = sheet.bounds;
+    if (material != nil) material.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
     glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
+    if (material != nil) {
+        material.layer.cornerRadius = radius;
+        material.layer.maskedCorners = glass.layer.maskedCorners;
+        material.clipsToBounds = YES;
+    }
     YTKACEClearFill(sheet);
     if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
