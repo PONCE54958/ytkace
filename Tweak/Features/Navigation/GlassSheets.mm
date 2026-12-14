@@ -802,7 +802,6 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         UIView *root = controller.view;
         if (CGRectIsEmpty(root.bounds)) return;
         UIView *target = controller.presentationController.presentedView;
-        const CGFloat rootHeight = CGRectGetHeight(root.bounds);
         const CGFloat rootWidth = CGRectGetWidth(root.bounds);
         // A fullscreen share sheet is nearly as tall as the screen; it is still
         // the sheet, so use its presented view instead of hunting for a smaller
