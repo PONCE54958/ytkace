@@ -397,7 +397,7 @@ static void YTKACECaptureSystemSheetGlass(UIViewController *controller) {
     }
 }
 
-UIVisualEffect *YTKACESheetGlassEffect(void) {
+extern "C" UIVisualEffect *YTKACESheetGlassEffect(void) {
     if (YTKACESystemSheetEffect != nil) return YTKACESystemSheetEffect;
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
