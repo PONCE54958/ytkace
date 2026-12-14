@@ -263,7 +263,8 @@ NSInteger YTKACEDownloadPlacement(void) {
 }
 
 NSInteger YTKACEPlayerGlassStyle(void) {
-    return [YTKACEDefaults() integerForKey:@"YTKACE.Preference.Glass.PlayerStyle"] == 1 ? 1 : 0;
+    NSInteger style = [YTKACEDefaults() integerForKey:@"YTKACE.Preference.Glass.PlayerStyle"];
+    return style >= 0 && style <= 2 ? style : 0;
 }
 
 BOOL YTKACEDownloadsEnabled(void) {

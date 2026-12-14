@@ -51,11 +51,20 @@ static UIVisualEffectView *YTKACEChromeGlass(UIView *owner, const void *key) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     const NSInteger style = YTKACEPlayerGlassStyle();
+    const NSInteger effectStyle = style == 1 ? 1 : 0;
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
         : [effectClass new];
-    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+    if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
+    if (style == 2 && effect != nil) {
+        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+        if ([effect respondsToSelector:tintSelector]) {
+            effect = [effect copy];
+            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
+        }
     }
     glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
@@ -273,11 +282,20 @@ UIView *YTKACEMakeSettingsGlass(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     const NSInteger style = YTKACEPlayerGlassStyle();
+    const NSInteger effectStyle = style == 1 ? 1 : 0;
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
         : [effectClass new];
-    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+    if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
+    if (style == 2 && effect != nil) {
+        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+        if ([effect respondsToSelector:tintSelector]) {
+            effect = [effect copy];
+            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
+        }
     }
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;

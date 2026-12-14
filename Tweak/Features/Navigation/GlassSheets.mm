@@ -436,16 +436,13 @@ static void YTKACECaptureSystemSheetGlass(UIViewController *controller) {
 
 extern "C" UIVisualEffect *YTKACESheetGlassEffect(void) {
     if (YTKACESystemSheetEffect != nil) return YTKACESystemSheetEffect;
+    // Menus, rows, toasts and popups are always frost, even when the player
+    // controls use the Clear style.
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    const NSInteger style = YTKACEPlayerGlassStyle();
-    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
+    return [effectClass respondsToSelector:styleSelector]
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
         : [effectClass new];
-    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
-        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
-    }
-    return effect;
 }
 
 static void YTKACEClearShadows(UIView *view, UIView *stop) {
@@ -950,40 +947,66 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // Build 65's look: a dark scrim right above the glass, so the glass frosts
-    // it the same way the Settings toast and the native sheets frost YouTube's
-    // dimming. This is the tone the user wants for every panel.
+    // Frost and Clear get the same frosted material as the Settings toast.
+    // Only the Dark style paints the black scrim above the glass; it is its
+    // own style, applied the same way to every surface.
     static const NSInteger scrimTag = 0x59544B;
     static const NSInteger materialTag = 0x594D4154;
     static const NSInteger frostTag = 0x59465254;
-    [[sheet viewWithTag:materialTag] removeFromSuperview];
-    [[glass.contentView viewWithTag:scrimTag] removeFromSuperview];
+    const BOOL dark = YTKACEPlayerGlassStyle() == 2;
     [[glass.contentView viewWithTag:frostTag] removeFromSuperview];
     UIView *scrim = [sheet viewWithTag:scrimTag];
-    if (scrim == nil) {
-        scrim = [UIView new];
-        scrim.tag = scrimTag;
-        scrim.userInteractionEnabled = NO;
-        scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    UIVisualEffectView *material = (UIVisualEffectView *)[sheet viewWithTag:materialTag];
+    if (dark) {
+        [material removeFromSuperview];
+        material = nil;
+        if (scrim == nil) {
+            scrim = [UIView new];
+            scrim.tag = scrimTag;
+            scrim.userInteractionEnabled = NO;
+            scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        }
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
+    } else {
+        [scrim removeFromSuperview];
+        scrim = nil;
+        if (material == nil) {
+            material = [[UIVisualEffectView alloc] initWithEffect:
+                [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+            material.tag = materialTag;
+            material.userInteractionEnabled = NO;
+            material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            material.layer.cornerCurve = kCACornerCurveContinuous;
+        }
     }
-    scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
-
+    if (material != nil) {
+        if (material.superview != sheet) [sheet insertSubview:material atIndex:0];
+        else [sheet sendSubviewToBack:material];
+    }
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
-    if (scrim.superview != sheet) [sheet insertSubview:scrim aboveSubview:glass];
-    else if ([sheet.subviews indexOfObjectIdenticalTo:scrim] < [sheet.subviews indexOfObjectIdenticalTo:glass]) {
+    if (material != nil) [sheet insertSubview:glass aboveSubview:material];
+    else [sheet sendSubviewToBack:glass];
+    if (scrim != nil) {
         [sheet insertSubview:scrim aboveSubview:glass];
     }
-    if (sheet.subviews.firstObject != glass) [sheet sendSubviewToBack:glass];
     glass.frame = sheet.bounds;
-    scrim.frame = sheet.bounds;
+    if (material != nil) material.frame = sheet.bounds;
+    if (scrim != nil) scrim.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
-    scrim.layer.cornerRadius = radius;
-    scrim.layer.cornerCurve = kCACornerCurveContinuous;
-    scrim.layer.masksToBounds = YES;
     glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
         : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
-    scrim.layer.maskedCorners = glass.layer.maskedCorners;
+    if (material != nil) {
+        material.layer.cornerRadius = radius;
+        material.layer.maskedCorners = glass.layer.maskedCorners;
+        material.clipsToBounds = YES;
+    }
+    if (scrim != nil) {
+        scrim.layer.cornerRadius = radius;
+        scrim.layer.cornerCurve = kCACornerCurveContinuous;
+        scrim.layer.masksToBounds = YES;
+        scrim.layer.maskedCorners = glass.layer.maskedCorners;
+    }
     YTKACEClearFill(sheet);
     if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);

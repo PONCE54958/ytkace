@@ -234,9 +234,18 @@ static UIVisualEffectView *YTKACEPanelGlass(void) {
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     if (![effectClass respondsToSelector:styleSelector]) return nil;
     const NSInteger style = YTKACEPlayerGlassStyle();
-    UIVisualEffect *effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style);
-    if (effect == nil && style != 0) {
+    const NSInteger effectStyle = style == 1 ? 1 : 0;
+    UIVisualEffect *effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle);
+    if (effect == nil && effectStyle != 0) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
+    if (style == 2 && effect != nil) {
+        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+        if ([effect respondsToSelector:tintSelector]) {
+            effect = [effect copy];
+            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
+        }
     }
     if (effect == nil) return nil;
     [effect setValue:@YES forKey:@"interactive"];

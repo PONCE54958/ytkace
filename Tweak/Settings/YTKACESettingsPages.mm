@@ -2301,9 +2301,9 @@ static NSDictionary *YTKACEGlassOptionsDefinition(void) {
             YTKACEToggle(@"YTKACE Toasts and Popups", @"YTKACE.Preference.Glass.Notices", @"", @""),
             YTKACEToggle(@"Player Buttons", @"YTKACE.Preference.Glass.Player", @"", @""),
             YTKACEPickerDetail(@"Glass Style",
-                               @"Regular is the default frosted material. Clear is Apple's thinner, more transparent glass. Applies to all YTKACE liquid-glass surfaces.",
+                               @"Frost is the default frosted material and what menus, toasts, rows and popups always use. Clear is Apple's thinner glass for the player controls. Dark tints every YTKACE glass surface.",
                                @"YTKACE.Preference.Glass.PlayerStyle",
-                               @[@"Regular", @"Clear"], @[@0, @1], 0)
+                               @[@"Frost", @"Clear", @"Dark"], @[@0, @1, @2], 0)
         ],
         @[
             YTKACEToggleDetail(@"Shrink Tab Bar When Scrolling", @"Needs the Liquid Glass tab bar.",

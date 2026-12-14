@@ -21,13 +21,10 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
         if (effect == nil) {
             Class effectClass = NSClassFromString(@"UIGlassEffect");
             SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-            const NSInteger style = YTKACEPlayerGlassStyle();
+            const NSInteger effectStyle = 0;
             effect = [effectClass respondsToSelector:styleSelector]
-                ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
+                ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
                 : [effectClass new];
-            if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
-                effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
-            }
         }
         if (effect == nil) return NO;
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
@@ -47,10 +44,56 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     } else {
         [view sendSubviewToBack:glass];
     }
-    // Build 65's tone: just the glass. A material or a light scrim here made
-    // the What's New popup and the toasts look lighter than the Settings toast.
+    // Frost and Clear keep the frosted material of the Settings toast. The
+    // Dark style is its own option and paints a black scrim above the glass.
     static const NSInteger materialTag = 0x594D4154;
-    [[view viewWithTag:materialTag] removeFromSuperview];
+    static const NSInteger scrimTag = 0x59544B;
+    const BOOL dark = YTKACEPlayerGlassStyle() == 2;
+    UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:materialTag];
+    UIView *scrim = [view viewWithTag:scrimTag];
+    if (dark) {
+        [material removeFromSuperview];
+        material = nil;
+        if (scrim == nil) {
+            scrim = [UIView new];
+            scrim.tag = scrimTag;
+            scrim.userInteractionEnabled = NO;
+            scrim.translatesAutoresizingMaskIntoConstraints = NO;
+        }
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
+        [view insertSubview:scrim aboveSubview:glass];
+        [NSLayoutConstraint activateConstraints:@[
+            [scrim.topAnchor constraintEqualToAnchor:view.topAnchor],
+            [scrim.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
+            [scrim.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],
+            [scrim.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
+        ]];
+        scrim.layer.cornerRadius = view.layer.cornerRadius;
+        scrim.layer.cornerCurve = kCACornerCurveContinuous;
+        scrim.clipsToBounds = YES;
+    } else {
+        [scrim removeFromSuperview];
+        scrim = nil;
+        if (material == nil) {
+            material = [[UIVisualEffectView alloc] initWithEffect:
+                [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+            material.tag = materialTag;
+            material.userInteractionEnabled = NO;
+            material.translatesAutoresizingMaskIntoConstraints = NO;
+            material.layer.cornerCurve = kCACornerCurveContinuous;
+            [view insertSubview:material atIndex:0];
+            [NSLayoutConstraint activateConstraints:@[
+                [material.topAnchor constraintEqualToAnchor:view.topAnchor],
+                [material.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
+                [material.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],
+                [material.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
+            ]];
+        }
+        [view insertSubview:glass aboveSubview:material];
+        material.layer.cornerRadius = view.layer.cornerRadius;
+        material.layer.maskedCorners = glass.layer.maskedCorners;
+        material.clipsToBounds = YES;
+    }
     glass.layer.cornerRadius = view.layer.cornerRadius;
     view.backgroundColor = UIColor.clearColor;
     view.layer.shadowOpacity = 0.0;
@@ -151,7 +194,7 @@ BOOL YTKACEShowGlassPanel(NSString *title,
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // Same as the player settings sheet: the glass blurs the app behind it.
     // A heavy dim turned the popup into a flat dark card instead of glass.
-    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.5];
+    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:YTKACEPlayerGlassStyle() == 2 ? 0.5 : 0.16];
     [window addSubview:overlay];
 
     const CGFloat width = MIN(360.0, CGRectGetWidth(window.bounds) - 36.0);

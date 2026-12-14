@@ -41,11 +41,22 @@ static UIVisualEffect *YTKACEPlayerGlassEffect(BOOL interactive) {
     // style for every player surface and fall back to regular when the base
     // build does not have the clear style.
     const NSInteger style = YTKACEPlayerGlassStyle();
+    const NSInteger effectStyle = style == 1 ? 1 : 0;
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, style)
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
         : [effectClass new];
-    if (effect == nil && style != 0 && [effectClass respondsToSelector:styleSelector]) {
+    if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
+    // The Dark style is the same glass with a black tint, so buttons and rows
+    // match the dark panels instead of staying clear.
+    if (style == 2 && effect != nil) {
+        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+        if ([effect respondsToSelector:tintSelector]) {
+            effect = [effect copy];
+            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
+        }
     }
     SEL interactiveSelector = NSSelectorFromString(@"setInteractive:");
     if (interactive && [effect respondsToSelector:interactiveSelector]) {
