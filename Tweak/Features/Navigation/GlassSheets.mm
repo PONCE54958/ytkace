@@ -220,6 +220,31 @@ static BOOL YTKACEIsDimmingView(UIView *view) {
     return [name containsString:@"dimming"] || [name containsString:@"scrim"];
 }
 
+// iOS 26 gives its own sheets (Settings, Sleep Timer, the share sheet) a real
+// glass backdrop. If that view is already there, painting another glass on top
+// changes the tone and hides the system's edges, so those sheets keep theirs.
+static BOOL YTKACEHasSystemGlass(UIView *root) {
+    if (root == nil) return NO;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    NSUInteger visited = 0;
+    while (queue.count != 0 && visited < 900) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if (YTKACEIsDimmingView(view)) continue;
+        NSString *name = NSStringFromClass(view.class);
+        if ([view isKindOfClass:UIVisualEffectView.class]) {
+            UIVisualEffect *effect = ((UIVisualEffectView *)view).effect;
+            NSString *effectName = NSStringFromClass(effect.class);
+            if ([effectName containsString:@"Glass"] || [name containsString:@"Glass"]) return YES;
+        } else if ([name containsString:@"Glass"]) {
+            return YES;
+        }
+        [queue addObjectsFromArray:view.subviews];
+    }
+    return NO;
+}
+
 static BOOL YTKACEIsELMRoot(UIView *view) {
     return [NSStringFromClass(view.class) hasSuffix:@"ELMView"];
 }
@@ -326,7 +351,54 @@ static void YTKACEClearBackdropChain(UIView *panel) {
     }
 }
 
-static UIVisualEffect *YTKACESheetGlassEffect(void) {
+// iOS's own sheets (Settings, Sleep Timer, the share sheet) draw their glass
+// with UIKit's private sheet material. Making the effect by hand is close, but
+// not the same tone as those sheets. The first time one of them is on screen,
+// borrow its exact effect and use it for every sheet YTKACE glasses.
+static UIVisualEffect *YTKACESystemSheetEffect;
+
+static UIVisualEffectView *YTKACEFindSystemGlassIn(UIView *root) {
+    if (root == nil) return nil;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    NSUInteger visited = 0;
+    while (queue.count != 0 && visited < 900) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if (YTKACEIsDimmingView(view)) continue;
+        if ([view isKindOfClass:UIVisualEffectView.class]) {
+            UIVisualEffect *effect = ((UIVisualEffectView *)view).effect;
+            Class glassClass = NSClassFromString(@"UIGlassEffect");
+            if (glassClass != Nil && [effect isKindOfClass:glassClass]) return (UIVisualEffectView *)view;
+        }
+        [queue addObjectsFromArray:view.subviews];
+    }
+    return nil;
+}
+
+static void YTKACECaptureSystemSheetGlass(UIViewController *controller) {
+    if (YTKACESystemSheetEffect != nil || controller == nil) return;
+    UIPresentationController *presentation = controller.presentationController;
+    UIView *presented = presentation.presentedView;
+    NSArray<UIView *> *roots = @[
+        presented ?: (id)[NSNull null],
+        presented.superview ?: (id)[NSNull null],
+        presentation.containerView ?: (id)[NSNull null],
+    ];
+    for (UIView *root in roots) {
+        if (![root isKindOfClass:UIView.class]) continue;
+        UIVisualEffectView *found = YTKACEFindSystemGlassIn(root);
+        if (found != nil) {
+            YTKACESystemSheetEffect = [found.effect copy];
+            YTKACEDebugLog(@"sheetplaylist", @"captured system sheet glass %@",
+                           NSStringFromClass(found.effect.class));
+            return;
+        }
+    }
+}
+
+UIVisualEffect *YTKACESheetGlassEffect(void) {
+    if (YTKACESystemSheetEffect != nil) return YTKACESystemSheetEffect;
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     const NSInteger style = YTKACEPlayerGlassStyle();
@@ -443,6 +515,57 @@ static void YTKACEClearPlaylistRowFills(UIView *view, NSInteger depth) {
             }
         }
         YTKACEClearPlaylistRowFills(subview, depth + 1);
+    }
+}
+
+// The rows in YouTube's own sheet paint a solid fill (the same color as its
+// old opaque sheet). On the settings and sleep timer sheets the rows are
+// transparent and the system sheet's glass shows through them, so the Save
+// and Share sheets need the same: clear only row-sized, neutral fills, and
+// leave colored chips, thumbnails, fields and badges untouched.
+static BOOL YTKACEIsNeutralFill(UIView *view) {
+    UIColor *color = view.backgroundColor;
+    if (color == nil) {
+        CGColorRef layerColor = view.layer.backgroundColor;
+        if (layerColor == NULL) return NO;
+        color = [UIColor colorWithCGColor:layerColor];
+    }
+    CGFloat red = 0.0, green = 0.0, blue = 0.0, alpha = 0.0;
+    if (color == nil || ![color getRed:&red green:&green blue:&blue alpha:&alpha]) return NO;
+    return alpha > 0.03 && fabs(red - green) < 0.04 && fabs(green - blue) < 0.04;
+}
+
+static BOOL YTKACEIsRowView(UIView *view, UIView *sheet) {
+    if ([view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class] ||
+        [view isKindOfClass:UISearchBar.class] || [view isKindOfClass:UISwitch.class] ||
+        [view isKindOfClass:UIImageView.class] || [view isKindOfClass:UILabel.class]) return NO;
+    if (!YTKACEIsNeutralFill(view)) return NO;
+    const CGFloat width = CGRectGetWidth(view.bounds);
+    const CGFloat height = CGRectGetHeight(view.bounds);
+    if (height < 30.0 || height > 140.0 || width < CGRectGetWidth(sheet.bounds) * 0.6) return NO;
+    NSString *name = NSStringFromClass(view.class);
+    return [view isKindOfClass:UIControl.class] || [view isKindOfClass:UITableViewCell.class] ||
+        [view isKindOfClass:UICollectionViewCell.class] || [name containsString:@"Cell"] ||
+        [name containsString:@"Row"] || [name containsString:@"Playlist"] ||
+        [name containsString:@"Action"] || [name hasPrefix:@"_AS"] || [name hasPrefix:@"AS"];
+}
+
+static void YTKACEClearSheetRowFills(UIView *view, UIView *sheet, UIView *glass, NSInteger depth) {
+    if (depth > 14 || view == nil) return;
+    for (UIView *subview in view.subviews) {
+        if (subview == glass || subview.tag == 0x59544B) continue;
+        if (YTKACEIsRowView(subview, sheet)) {
+            id node = nil;
+            if ([NSStringFromClass(subview.class) hasPrefix:@"_AS"]) {
+                @try { node = [subview valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+            }
+            if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
+            } else {
+                YTKACEClearFill(subview);
+            }
+        }
+        YTKACEClearSheetRowFills(subview, sheet, glass, depth + 1);
     }
 }
 
@@ -634,6 +757,7 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     // Glass the sheet itself, not the full-screen root: the root also holds the
     // dimming and the presentation backdrop, which hid our glass and left the
     // sheet opaque.
+    if (YTKACEIsNativeSheet(controller)) YTKACECaptureSystemSheetGlass(controller);
     Class activityClass = NSClassFromString(@"UIActivityViewController");
     if (activityClass != Nil && [controller isKindOfClass:activityClass]) {
         UIView *root = controller.view;
@@ -656,24 +780,32 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
                 }
             }
         }
-        if (target == nil || target == root) {
-            YTKACEApplyPanelGlass(root, 28.0);
-            target = root;
-        } else {
-            if (target.layer.cornerRadius < 8.0) {
-                target.layer.cornerRadius = 28.0;
-                target.layer.cornerCurve = kCACornerCurveContinuous;
-            }
-            target.layer.masksToBounds = YES;
-            YTKACEApplyPanelGlass(target, 28.0);
+        if (target == nil) target = root;
+        if (target != root && target.layer.cornerRadius < 8.0) {
+            target.layer.cornerRadius = 28.0;
+            target.layer.cornerCurve = kCACornerCurveContinuous;
         }
-        UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
-        const CGFloat radius = target.layer.cornerRadius > 0.0 ? target.layer.cornerRadius : 28.0;
-        glass.layer.cornerRadius = radius;
-        glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
-            kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+        target.layer.masksToBounds = YES;
+        UIView *container = controller.presentationController.containerView;
+        YTKACECaptureSystemSheetGlass(controller);
+        // The share sheet is one of iOS's own sheets, so it already has the
+        // same glass as Settings and the Sleep Timer. Only clear the flat fills
+        // that hide it; painting a second glass on top made it look different.
+        BOOL systemGlass = YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container);
+        if (!systemGlass) {
+            YTKACEApplyPanelGlass(target, 28.0);
+            UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
+            const CGFloat radius = target.layer.cornerRadius > 0.0 ? target.layer.cornerRadius : 28.0;
+            glass.layer.cornerRadius = radius;
+            glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
+                kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+        } else {
+            YTKACEClearSheetBackgrounds(target, target, nil, 0);
+            YTKACEClearFullPanelFills(target, target, nil, 0);
+            YTKACEClearSheetRowFills(target, target, nil, 0);
+        }
         YTKACEAttachPressToControls(target, 0);
-        YTKACEDebugLog(@"fsbar", @"activity glass %@ on %@ %.0fx%.0f", NSStringFromClass(controller.class),
+        YTKACEDebugLog(@"fsbar", @"activity %@ glass on %@ %.0fx%.0f", systemGlass ? @"system" : @"ytkace",
                        NSStringFromClass(target.class),
                        CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
         return;
@@ -713,7 +845,10 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     YTKACEApplyPanelGlass(sheet, 24.0);
     // The playlist rows paint their own fills over the glass; on the Save sheet
     // those are the section behind the playlist cells and "New playlist".
-    if (YTKACEIsPlaylistSheet(controller)) YTKACEClearPlaylistRowFills(sheet, 0);
+    if (YTKACEIsPlaylistSheet(controller)) {
+        YTKACEClearPlaylistRowFills(sheet, 0);
+        YTKACEClearSheetRowFills(sheet, sheet, objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation), 0);
+    }
     YTKACEAttachPressToControls(sheet, 0);
     // With glass on, YouTube lays out its contextual card (iPad speed) with extra space at the bottom.
     // Move it back to where it sits with glass off and trim the glass to the same size.
@@ -775,7 +910,7 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         material = nil;
     } else if (material == nil) {
         material = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
         material.tag = materialTag;
         material.userInteractionEnabled = NO;
         material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -878,6 +1013,7 @@ static BOOL YTKACEEngagementPanelApply(UIView *panel) {
                    NSStringFromClass(panel.class), CGRectGetWidth(panel.bounds),
                    CGRectGetHeight(panel.bounds), YTKACEPanelHasAIContent(panel, 0));
     YTKACEApplyPanelGlass(panel, 24.0);
+    YTKACEClearSheetRowFills(panel, panel, objc_getAssociatedObject(panel, YTKACESheetGlassAssociation), 0);
     YTKACEAttachPressToControls(panel, 0);
     return YES;
 }
@@ -2396,6 +2532,7 @@ static void YTKACESetPopoverFrameAlpha(UIViewController *popover, CGFloat alpha)
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    YTKACECaptureSystemSheetGlass(self);
     UIScrollView *scroll = (UIScrollView *)self.stack.superview;
     if ([scroll isKindOfClass:UIScrollView.class]) [scroll setContentOffset:CGPointMake(0.0, -scroll.adjustedContentInset.top) animated:NO];
     self.scrolledToTop = YES;

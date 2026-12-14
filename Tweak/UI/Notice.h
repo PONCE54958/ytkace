@@ -3,9 +3,12 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @class UIView;
+@class UIVisualEffect;
 
 FOUNDATION_EXPORT void YTKACEShowNotice(NSString *message);
 FOUNDATION_EXPORT BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark);
+// The exact glass iOS uses on its own sheets (Settings, Sleep Timer, Share).
+FOUNDATION_EXPORT UIVisualEffect *YTKACESheetGlassEffect(void);
 FOUNDATION_EXPORT BOOL YTKACEShowYouTubeDialog(NSString *title,
                                                 NSString *message);
 FOUNDATION_EXPORT BOOL YTKACEShowYouTubeConfirmation(
