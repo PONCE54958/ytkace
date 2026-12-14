@@ -47,6 +47,30 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     } else {
         [view sendSubviewToBack:glass];
     }
+    // The timer alert and the player menus are not clear glass: they have a
+    // frosted material under it. Put the same base behind every toast, popup
+    // and menu so they all have the timer toast's tone.
+    static const NSInteger materialTag = 0x594D4154;
+    UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:materialTag];
+    if (material == nil) {
+        material = [[UIVisualEffectView alloc] initWithEffect:
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+        material.tag = materialTag;
+        material.userInteractionEnabled = NO;
+        material.translatesAutoresizingMaskIntoConstraints = NO;
+        material.layer.cornerCurve = kCACornerCurveContinuous;
+        [view insertSubview:material atIndex:0];
+        [NSLayoutConstraint activateConstraints:@[
+            [material.topAnchor constraintEqualToAnchor:view.topAnchor],
+            [material.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
+            [material.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],
+            [material.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
+        ]];
+    }
+    [view insertSubview:glass aboveSubview:material];
+    material.layer.cornerRadius = view.layer.cornerRadius;
+    material.layer.maskedCorners = glass.layer.maskedCorners;
+    material.clipsToBounds = YES;
     glass.layer.cornerRadius = view.layer.cornerRadius;
     view.backgroundColor = UIColor.clearColor;
     view.layer.shadowOpacity = 0.0;
@@ -178,22 +202,7 @@ BOOL YTKACEShowGlassPanel(NSString *title,
         UIViewAutoresizingFlexibleTopMargin |
         UIViewAutoresizingFlexibleBottomMargin;
     [overlay addSubview:panel];
-    const BOOL glassOn = YTKACEApplyGlassBackground(panel, YES);
-    if (glassOn) {
-        // The player's settings sheet is a dark frosted card, not just clear
-        // glass. Put the same thin material behind the glass so this popup
-        // matches it over bright or dark content.
-        UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
-        material.userInteractionEnabled = NO;
-        material.frame = panel.bounds;
-        material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        material.layer.cornerRadius = panel.layer.cornerRadius;
-        material.layer.cornerCurve = kCACornerCurveContinuous;
-        material.clipsToBounds = YES;
-        // The glass is already at index 0; this goes underneath it.
-        [panel insertSubview:material atIndex:0];
-    }
+    YTKACEApplyGlassBackground(panel, YES);
 
     UILabel *titleLabel = [UILabel new];
     titleLabel.text = title;

@@ -236,8 +236,16 @@ static BOOL YTKACEHasSystemGlass(UIView *root) {
         if ([view isKindOfClass:UIVisualEffectView.class]) {
             UIVisualEffect *effect = ((UIVisualEffectView *)view).effect;
             NSString *effectName = NSStringFromClass(effect.class);
-            if ([effectName containsString:@"Glass"] || [name containsString:@"Glass"]) return YES;
-        } else if ([name containsString:@"Glass"]) {
+            // The share sheet's close button is a little glass circle. That is
+            // not the sheet's backdrop; only a sheet-sized glass means the
+            // system already drew the glass body.
+            const CGFloat wide = CGRectGetWidth(root.bounds) * 0.45;
+            const CGFloat tall = CGRectGetHeight(root.bounds) * 0.2;
+            const BOOL big = CGRectGetWidth(view.bounds) >= wide && CGRectGetHeight(view.bounds) >= tall;
+            if (big && ([effectName containsString:@"Glass"] || [name containsString:@"Glass"])) return YES;
+        } else if ([name containsString:@"Glass"] &&
+                   CGRectGetWidth(view.bounds) >= CGRectGetWidth(root.bounds) * 0.45 &&
+                   CGRectGetHeight(view.bounds) >= CGRectGetHeight(root.bounds) * 0.2) {
             return YES;
         }
         [queue addObjectsFromArray:view.subviews];
@@ -569,6 +577,37 @@ static void YTKACEClearSheetRowFills(UIView *view, UIView *sheet, UIView *glass,
     }
 }
 
+// The AI panel (and some share panels) paint their title bar and footer as
+// full-width black strips. They are shorter than the big panel fills, so they
+// stayed black over the glass. Clear full-width neutral strips too; fields,
+// images and switches keep their own color.
+static void YTKACEClearBarFills(UIView *view, UIView *sheet, UIView *glass, NSInteger depth) {
+    if (depth > 12 || view == nil) return;
+    const CGFloat sheetWidth = MAX(1.0, CGRectGetWidth(sheet.bounds));
+    const CGFloat sheetHeight = MAX(1.0, CGRectGetHeight(sheet.bounds));
+    for (UIView *subview in view.subviews) {
+        if (subview == glass || subview.tag == 0x59544B || subview.tag == 0x594D4154) continue;
+        if (![subview isKindOfClass:UITextField.class] && ![subview isKindOfClass:UITextView.class] &&
+            ![subview isKindOfClass:UISearchBar.class] && ![subview isKindOfClass:UISwitch.class] &&
+            ![subview isKindOfClass:UIImageView.class] &&
+            CGRectGetWidth(subview.bounds) >= sheetWidth * 0.85 &&
+            CGRectGetHeight(subview.bounds) >= 24.0 &&
+            CGRectGetHeight(subview.bounds) <= sheetHeight * 0.45 &&
+            YTKACEIsNeutralFill(subview)) {
+            id node = nil;
+            if ([NSStringFromClass(subview.class) hasPrefix:@"_AS"]) {
+                @try { node = [subview valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+            }
+            if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
+            } else {
+                YTKACEClearFill(subview);
+            }
+        }
+        YTKACEClearBarFills(subview, sheet, glass, depth + 1);
+    }
+}
+
 static void YTKACEFitNativeSheet(UIViewController *sheet) {
     YTKACENarrowNativeSheet(sheet);
     SEL dimmingGetter = NSSelectorFromString(@"dimmingView");
@@ -765,15 +804,17 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         UIView *target = controller.presentationController.presentedView;
         const CGFloat rootHeight = CGRectGetHeight(root.bounds);
         const CGFloat rootWidth = CGRectGetWidth(root.bounds);
-        if (target == nil || CGRectIsEmpty(target.bounds) ||
-            CGRectGetHeight(target.bounds) >= rootHeight * 0.98) {
+        // A fullscreen share sheet is nearly as tall as the screen; it is still
+        // the sheet, so use its presented view instead of hunting for a smaller
+        // subview (that left the real sheet opaque).
+        if (target == nil || CGRectIsEmpty(target.bounds)) {
             target = nil;
             CGFloat bestArea = 0.0;
             for (UIView *subview in root.subviews) {
                 if (YTKACEIsDimmingView(subview) || subview.alpha < 0.05) continue;
                 const CGFloat width = CGRectGetWidth(subview.bounds);
                 const CGFloat height = CGRectGetHeight(subview.bounds);
-                if (width < rootWidth * 0.7 || height < 180.0 || height >= rootHeight * 0.95) continue;
+                if (width < rootWidth * 0.7 || height < 180.0) continue;
                 if (width * height > bestArea) {
                     bestArea = width * height;
                     target = subview;
@@ -869,14 +910,6 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     }
 }
 
-static BOOL YTKACEIsContextualPanel(UIView *sheet) {
-    NSUInteger steps = 0;
-    for (UIView *view = sheet; view != nil && steps < 4; view = view.superview, steps++) {
-        NSString *name = NSStringFromClass(view.class);
-        if ([name containsString:@"Contextual"]) return YES;
-    }
-    return NO;
-}
 
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     UIVisualEffectView *glass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
@@ -905,10 +938,7 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     // keeps its own, untouched.
     static const NSInteger materialTag = 0x594D4154;
     UIVisualEffectView *material = (UIVisualEffectView *)[sheet viewWithTag:materialTag];
-    if (YTKACEIsContextualPanel(sheet)) {
-        [material removeFromSuperview];
-        material = nil;
-    } else if (material == nil) {
+    if (material == nil) {
         material = [[UIVisualEffectView alloc] initWithEffect:
             [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
         material.tag = materialTag;
@@ -940,6 +970,7 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
     YTKACEClearFullPanelFills(sheet, sheet, glass, 0);
+    YTKACEClearBarFills(sheet, sheet, glass, 0);
 }
 
 // Every button in one of our sheets or popups gets the same tiny held-down
