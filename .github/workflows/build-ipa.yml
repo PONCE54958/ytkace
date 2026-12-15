@@ -23,7 +23,9 @@ jobs:
 
   package:
     needs: [build]
-    runs-on: macos-latest
+    # macos-latest spent its 15-minute setup window without acquiring a runner;
+    # pin the current stable image so the package job gets scheduled.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
 
