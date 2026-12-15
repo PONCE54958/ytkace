@@ -254,6 +254,38 @@ static BOOL YTKACEHasSystemGlass(UIView *root) {
     return NO;
 }
 
+// The sheet draws a large system backdrop over our glass. Hiding that view
+// also hid the activity rows when they live inside it, which left an empty
+// glass card. Strip the blur and the flat fill instead, so the YTKACE glass
+// from the build 82 look shows through and the content stays on screen.
+static BOOL YTKACEIsLargeBackdrop(UIView *view, UIView *reference) {
+    if (view == nil || reference == nil || YTKACEIsDimmingView(view)) return NO;
+    const CGFloat width = CGRectGetWidth(view.bounds);
+    const CGFloat height = CGRectGetHeight(view.bounds);
+    const CGFloat refWidth = MAX(1.0, CGRectGetWidth(reference.bounds));
+    const CGFloat refHeight = MAX(1.0, CGRectGetHeight(reference.bounds));
+    if (width < refWidth * 0.5 || height < refHeight * 0.3) return NO;
+    if ([view isKindOfClass:UIVisualEffectView.class]) return YES;
+    NSString *name = NSStringFromClass(view.class);
+    return [name containsString:@"Background"] || [name containsString:@"Backdrop"] ||
+        [name containsString:@"Blur"] || [name containsString:@"Material"];
+}
+
+static void YTKACEStripSystemBackdrops(UIView *root, UIView *reference, UIView *keep, NSInteger depth) {
+    if (root == nil || depth > 6) return;
+    for (UIView *subview in root.subviews) {
+        if (subview == keep) continue;
+        if (YTKACEIsLargeBackdrop(subview, reference)) {
+            if ([subview isKindOfClass:UIVisualEffectView.class]) {
+                ((UIVisualEffectView *)subview).effect = nil;
+            }
+            subview.backgroundColor = UIColor.clearColor;
+            subview.layer.backgroundColor = NULL;
+        }
+        YTKACEStripSystemBackdrops(subview, reference, keep, depth + 1);
+    }
+}
+
 static BOOL YTKACEIsELMRoot(UIView *view) {
     return [NSStringFromClass(view.class) hasSuffix:@"ELMView"];
 }
@@ -888,11 +920,11 @@ static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
     UIView *presented = controller.presentationController.presentedView;
     if (presented == nil || CGRectIsEmpty(presented.bounds)) presented = controller.view;
     if (presented == nil) return;
+    UIView *container = controller.presentationController.containerView;
     YTKACEApplyPanelGlass(presented, 28.0);
-    // Never hide the sheet's system backdrops: on the share sheet they also
-    // host the activity rows, so hiding them left an empty glass card. The
-    // glass goes underneath the content and the flat fills are cleared, so the
-    // text and rows stay visible on top of it.
+    UIVisualEffectView *glass = objc_getAssociatedObject(presented, YTKACESheetGlassAssociation);
+    YTKACEStripSystemBackdrops(presented, presented, glass, 0);
+    if (container != nil) YTKACEStripSystemBackdrops(container, presented, presented, 0);
 }
 
 static void YTKACEApplySheetGlass(UIViewController *controller) {
@@ -950,8 +982,8 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
             glass.layer.cornerRadius = radius;
             glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-            // The glass stays behind the share content; hiding the system
-            // backdrop also hid the activity rows and their text.
+            YTKACEStripSystemBackdrops(target, target, glass, 0);
+            YTKACEStripSystemBackdrops(container, target, target, 0);
         } else {
             YTKACEClearSheetBackgrounds(target, target, nil, 0);
             YTKACEClearFullPanelFills(target, target, nil, 0);
