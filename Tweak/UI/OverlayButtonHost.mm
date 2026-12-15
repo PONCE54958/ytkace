@@ -1627,26 +1627,9 @@ static void YTKACERefreshOverlayGlyph(UIButton *button) {
 }
 
 static UIVisualEffectView *YTKACENewRowGlass(void) {
-    Class effectClass = NSClassFromString(@"UIGlassEffect");
-    if (effectClass == Nil) return nil;
-    SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     const NSInteger style = YTKACEPlayerGlassStyle();
-    const NSInteger effectStyle = style == 1 ? 1 : 0;
-    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
-        : [effectClass new];
-    if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
-        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
-    }
+    UIVisualEffect *effect = YTKACEGlassEffect();
     if (effect == nil) return nil;
-    if (style == 2) {
-        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
-        if ([effect respondsToSelector:tintSelector]) {
-            effect = [effect copy];
-            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
-                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
-        }
-    }
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     glass.clipsToBounds = YES;
@@ -2521,6 +2504,7 @@ void YTKACEPresentNativeSheet(NSString *title,
 #pragma mark - Buttons in the fullscreen ⋯ menu
 
 #import "../Runtime/Localization.h"
+#import "Notice.h"
 
 static IMP OriginalSheetPresentFromView;
 static IMP OriginalSheetPresentFromViewScrim;

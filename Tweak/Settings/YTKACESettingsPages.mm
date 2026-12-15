@@ -970,8 +970,9 @@ willDisplayHeaderView:(UIView *)view
         }
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if ([type isEqualToString:@"stepper"]) {
-        double stored = [YTKACEPreferenceObject(item[@"key"]) doubleValue];
-        double value = stored > 0.0 ? stored : [item[@"fallback"] doubleValue];
+        id storedObject = YTKACEPreferenceObject(item[@"key"]);
+        double value = [storedObject isKindOfClass:NSNumber.class]
+            ? [storedObject doubleValue] : [item[@"fallback"] doubleValue];
         cell.textLabel.text = YTKACEStepperText(item, value);
         UIStepper *stepper = [UIStepper new];
         stepper.tintColor = YTKACEAccentColor();
@@ -993,8 +994,9 @@ willDisplayHeaderView:(UIView *)view
         cell.accessoryView = stepper;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if ([type isEqualToString:@"slider"] && [item[@"stacked"] boolValue]) {
-        double stored = [YTKACEPreferenceObject(item[@"key"]) doubleValue];
-        double value = stored > 0.0 ? stored : [item[@"fallback"] doubleValue];
+        id storedObject = YTKACEPreferenceObject(item[@"key"]);
+        double value = [storedObject isKindOfClass:NSNumber.class]
+            ? [storedObject doubleValue] : [item[@"fallback"] doubleValue];
 
         UILabel *caption = [UILabel new];
         caption.text = item[@"title"];
@@ -1056,8 +1058,9 @@ willDisplayHeaderView:(UIView *)view
         cell.accessoryView = nil;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if ([type isEqualToString:@"slider"]) {
-        double stored = [YTKACEPreferenceObject(item[@"key"]) doubleValue];
-        double value = stored > 0.0 ? stored : [item[@"fallback"] doubleValue];
+        id storedObject = YTKACEPreferenceObject(item[@"key"]);
+        double value = [storedObject isKindOfClass:NSNumber.class]
+            ? [storedObject doubleValue] : [item[@"fallback"] doubleValue];
         UIView *accessory = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 158.0, 46.0)];
         UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(0.0, 0.0, 158.0, 30.0)];
         slider.minimumTrackTintColor = YTKACEAccentColor();
@@ -2301,9 +2304,12 @@ static NSDictionary *YTKACEGlassOptionsDefinition(void) {
             YTKACEToggle(@"YTKACE Toasts and Popups", @"YTKACE.Preference.Glass.Notices", @"", @""),
             YTKACEToggle(@"Player Buttons", @"YTKACE.Preference.Glass.Player", @"", @""),
             YTKACEPickerDetail(@"Glass Style",
-                               @"Frost is the default frosted material and what menus, toasts, rows and popups always use. Clear is Apple's thinner glass for the player controls. Dark tints every YTKACE glass surface.",
+                               @"Frost is the default frosted material. Clear is Apple's thinner glass. Dark is the same glass with a dark tint. Custom lets you tune the glass with the slider. The selected style applies to every YTKACE surface: menus, toasts, rows, popups, buttons and sheets.",
                                @"YTKACE.Preference.Glass.PlayerStyle",
-                               @[@"Frost", @"Clear", @"Dark"], @[@0, @1, @2], 0)
+                               @[@"Frost", @"Clear", @"Dark", @"Custom"], @[@0, @1, @2, @3], 0),
+            YTKACEStackedSlider(@"Custom Glass Look",
+                                @"YTKACE.Preference.Glass.CustomTint",
+                                0.0, 1.0, 0.05, 0.5, @"")
         ],
         @[
             YTKACEToggleDetail(@"Shrink Tab Bar When Scrolling", @"Needs the Liquid Glass tab bar.",

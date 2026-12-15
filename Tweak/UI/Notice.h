@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -12,6 +13,9 @@ FOUNDATION_EXPORT BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark);
 extern "C" {
 #endif
 FOUNDATION_EXPORT UIVisualEffect *YTKACESheetGlassEffect(void);
+FOUNDATION_EXPORT UIVisualEffect *YTKACEGlassEffect(void);
+FOUNDATION_EXPORT BOOL YTKACEGlassWantsMaterial(void);
+FOUNDATION_EXPORT CGFloat YTKACEGlassMaterialAlpha(void);
 #ifdef __cplusplus
 }
 #endif

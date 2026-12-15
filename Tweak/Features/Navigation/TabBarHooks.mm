@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import "../../UI/Notice.h"
 
 static IMP OriginalSetPivotRenderer;
 static IMP OriginalSetFloatingPivotRenderer;
@@ -1914,24 +1915,8 @@ static NSHashTable<UIView *> *YTKACEPivotFadedViews(UIView *bar) {
 }
 
 static UIVisualEffect *YTKACEMakeGlassEffect(BOOL interactive) {
-    Class effectClass = NSClassFromString(@"UIGlassEffect");
-    SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    const NSInteger style = YTKACEPlayerGlassStyle();
-    const NSInteger effectStyle = style == 1 ? 1 : 0;
-    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
-        : [effectClass new];
-    if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
-        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
-    }
-    if (style == 2 && effect != nil) {
-        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
-        if ([effect respondsToSelector:tintSelector]) {
-            effect = [effect copy];
-            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
-                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
-        }
-    }
+    UIVisualEffect *effect = YTKACEGlassEffect();
+    if (effect == nil) return nil;
     SEL interactiveSelector = NSSelectorFromString(@"setInteractive:");
     if (interactive && [effect respondsToSelector:interactiveSelector]) {
         ((void (*)(id, SEL, BOOL))objc_msgSend)(effect, interactiveSelector, YES);

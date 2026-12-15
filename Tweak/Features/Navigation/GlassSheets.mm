@@ -6,6 +6,7 @@
 
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
+#import <math.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -434,15 +435,72 @@ static void YTKACECaptureSystemSheetGlass(UIViewController *controller) {
     }
 }
 
-extern "C" UIVisualEffect *YTKACESheetGlassEffect(void) {
-    if (YTKACESystemSheetEffect != nil) return YTKACESystemSheetEffect;
-    // Menus, rows, toasts and popups are always frost, even when the player
-    // controls use the Clear style.
+static CGFloat YTKACECustomGlassLook(void) {
+    id stored = YTKACEPreferenceObject(@"YTKACE.Preference.Glass.CustomTint");
+    double value = [stored isKindOfClass:NSNumber.class] ? [stored doubleValue] : 0.5;
+    if (!isfinite(value)) value = 0.5;
+    return (CGFloat)MIN(1.0, MAX(0.0, value));
+}
+
+// The Custom style follows SimpMusic's Liquid glass look slider: 0 is the
+// clearest glass, 0.5 the regular frosted glass, and 1 the most tinted glass.
+static CGFloat YTKACECustomTintAlpha(void) {
+    const CGFloat look = YTKACECustomGlassLook();
+    return look > 0.5 ? (look - 0.5) * 2.0 * 0.45 : 0.0;
+}
+
+extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
+    const NSInteger style = YTKACEPlayerGlassStyle();
+    // Frost reuses the exact effect borrowed from iOS's own sheets. Clear,
+    // Dark and Custom are explicit styles, so they build their own glass.
+    if (style == 0 && YTKACESystemSheetEffect != nil) return YTKACESystemSheetEffect;
     Class effectClass = NSClassFromString(@"UIGlassEffect");
+    if (effectClass == Nil) return nil;
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    return [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+    NSInteger effectStyle = 0;
+    if (style == 1) {
+        effectStyle = 1;
+    } else if (style == 3) {
+        effectStyle = YTKACECustomGlassLook() < 0.5 ? 1 : 0;
+    }
+    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
         : [effectClass new];
+    if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
+        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
+    }
+    // Dark glass and the top end of Custom are the same glass with a black
+    // tint, so every surface gets the same tone instead of a separate scrim.
+    CGFloat tintAlpha = 0.0;
+    if (style == 2) tintAlpha = 0.45;
+    else if (style == 3) tintAlpha = YTKACECustomTintAlpha();
+    if (tintAlpha > 0.0 && effect != nil) {
+        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+        if ([effect respondsToSelector:tintSelector]) {
+            effect = [effect copy];
+            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                                  [UIColor colorWithWhite:0.0 alpha:tintAlpha]);
+        }
+    }
+    return effect;
+}
+
+extern "C" CGFloat YTKACEGlassMaterialAlpha(void) {
+    const NSInteger style = YTKACEPlayerGlassStyle();
+    if (style == 0) return 1.0;
+    if (style == 3) {
+        const CGFloat look = YTKACECustomGlassLook();
+        return look > 0.5 ? (look - 0.5) * 2.0 : 0.0;
+    }
+    return 0.0;
+}
+
+extern "C" BOOL YTKACEGlassWantsMaterial(void) {
+    return YTKACEGlassMaterialAlpha() > 0.0;
+}
+
+extern "C" UIVisualEffect *YTKACESheetGlassEffect(void) {
+    return YTKACEGlassEffect();
 }
 
 static void YTKACEClearShadows(UIView *view, UIView *stop) {
@@ -854,10 +912,11 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         target.layer.masksToBounds = YES;
         UIView *container = controller.presentationController.containerView;
         YTKACECaptureSystemSheetGlass(controller);
-        // The share sheet is one of iOS's own sheets, so it already has the
-        // same glass as Settings and the Sleep Timer. Only clear the flat fills
-        // that hide it; painting a second glass on top made it look different.
-        BOOL systemGlass = YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container);
+        // Frost can reuse iOS's own sheet glass (the same one Settings and the
+        // Sleep Timer use). Clear and Dark are explicit choices, so the sheet
+        // must get that effect too instead of keeping the regular system glass.
+        BOOL systemGlass = YTKACEGlassWantsMaterial() &&
+            (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
         if (!systemGlass) {
             YTKACEApplyPanelGlass(target, 28.0);
             UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
@@ -941,35 +1000,26 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     UIVisualEffectView *glass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
     if (glass == nil) {
-        glass = [[UIVisualEffectView alloc] initWithEffect:YTKACESheetGlassEffect()];
+        glass = [[UIVisualEffectView alloc] initWithEffect:YTKACEGlassEffect()];
         glass.userInteractionEnabled = NO;
         glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+        glass.effect = YTKACEGlassEffect();
     }
-    // Frost and Clear get the same frosted material as the Settings toast.
-    // Only the Dark style paints the black scrim above the glass; it is its
-    // own style, applied the same way to every surface.
+    // Frost keeps the frosted material of the Settings toast. Clear is Apple's
+    // thin glass and Dark is the tinted glass, so neither needs a material or a
+    // separate black scrim.
     static const NSInteger scrimTag = 0x59544B;
     static const NSInteger materialTag = 0x594D4154;
     static const NSInteger frostTag = 0x59465254;
-    const BOOL dark = YTKACEPlayerGlassStyle() == 2;
+    const CGFloat materialAlpha = YTKACEGlassMaterialAlpha();
+    const BOOL wantsMaterial = materialAlpha > 0.0;
     [[glass.contentView viewWithTag:frostTag] removeFromSuperview];
-    UIView *scrim = [sheet viewWithTag:scrimTag];
+    [[sheet viewWithTag:scrimTag] removeFromSuperview];
     UIVisualEffectView *material = (UIVisualEffectView *)[sheet viewWithTag:materialTag];
-    if (dark) {
-        [material removeFromSuperview];
-        material = nil;
-        if (scrim == nil) {
-            scrim = [UIView new];
-            scrim.tag = scrimTag;
-            scrim.userInteractionEnabled = NO;
-            scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        }
-        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
-    } else {
-        [scrim removeFromSuperview];
-        scrim = nil;
+    if (wantsMaterial) {
         if (material == nil) {
             material = [[UIVisualEffectView alloc] initWithEffect:
                 [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
@@ -978,20 +1028,18 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
             material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
             material.layer.cornerCurve = kCACornerCurveContinuous;
         }
-    }
-    if (material != nil) {
+        material.alpha = materialAlpha;
         if (material.superview != sheet) [sheet insertSubview:material atIndex:0];
         else [sheet sendSubviewToBack:material];
+    } else {
+        [material removeFromSuperview];
+        material = nil;
     }
     if (glass.superview != sheet) [sheet insertSubview:glass atIndex:0];
     if (material != nil) [sheet insertSubview:glass aboveSubview:material];
     else [sheet sendSubviewToBack:glass];
-    if (scrim != nil) {
-        [sheet insertSubview:scrim aboveSubview:glass];
-    }
     glass.frame = sheet.bounds;
     if (material != nil) material.frame = sheet.bounds;
-    if (scrim != nil) scrim.frame = sheet.bounds;
     CGFloat radius = sheet.layer.cornerRadius > 0.0 ? sheet.layer.cornerRadius : fallbackRadius;
     glass.layer.cornerRadius = radius;
     glass.layer.maskedCorners = sheet.layer.cornerRadius > 0.0 ? sheet.layer.maskedCorners
@@ -1000,12 +1048,6 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         material.layer.cornerRadius = radius;
         material.layer.maskedCorners = glass.layer.maskedCorners;
         material.clipsToBounds = YES;
-    }
-    if (scrim != nil) {
-        scrim.layer.cornerRadius = radius;
-        scrim.layer.cornerCurve = kCACornerCurveContinuous;
-        scrim.layer.masksToBounds = YES;
-        scrim.layer.maskedCorners = glass.layer.maskedCorners;
     }
     YTKACEClearFill(sheet);
     if (YTKACEIsSheetLikePanel(sheet)) YTKACEClearBackdropChain(sheet);

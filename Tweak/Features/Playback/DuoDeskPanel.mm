@@ -14,6 +14,7 @@
 #import "../../Runtime/Hooking.h"
 #import "../../Runtime/Preferences.h"
 #import "../Downloads/DownloadLog.h"
+#import "../../UI/Notice.h"
 
 #pragma mark - YouTube
 
@@ -230,23 +231,7 @@ static UIColor *YTKACEPanelRed(void) {
 // layout only runs on the iPhone Duo (iOS 27), where it always exists; elsewhere
 // this returns nil and a tile is left without a background.
 static UIVisualEffectView *YTKACEPanelGlass(void) {
-    Class effectClass = NSClassFromString(@"UIGlassEffect");
-    SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    if (![effectClass respondsToSelector:styleSelector]) return nil;
-    const NSInteger style = YTKACEPlayerGlassStyle();
-    const NSInteger effectStyle = style == 1 ? 1 : 0;
-    UIVisualEffect *effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle);
-    if (effect == nil && effectStyle != 0) {
-        effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
-    }
-    if (style == 2 && effect != nil) {
-        SEL tintSelector = NSSelectorFromString(@"setTintColor:");
-        if ([effect respondsToSelector:tintSelector]) {
-            effect = [effect copy];
-            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
-                                                  [UIColor colorWithWhite:0.0 alpha:0.34]);
-        }
-    }
+    UIVisualEffect *effect = YTKACEGlassEffect();
     if (effect == nil) return nil;
     [effect setValue:@YES forKey:@"interactive"];
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];

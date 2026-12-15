@@ -182,6 +182,7 @@ void YTKACERegisterDefaults(void) {
         @"YTKACE.Preference.Glass.Player": @NO,
         @"YTKACE.Preference.App.WhatsNew": @YES,
         @"YTKACE.Preference.Glass.PlayerStyle": @0,
+        @"YTKACE.Preference.Glass.CustomTint": @0.5,
         @"YTKACE.Preference.Playback.WiFiQuality": @0,
         @"YTKACE.Preference.Playback.CellularQuality": @0,
         @"YTKACE.Preference.Playback.AirPlayWiFiQuality": @(-1),
@@ -264,7 +265,7 @@ NSInteger YTKACEDownloadPlacement(void) {
 
 NSInteger YTKACEPlayerGlassStyle(void) {
     NSInteger style = [YTKACEDefaults() integerForKey:@"YTKACE.Preference.Glass.PlayerStyle"];
-    return style >= 0 && style <= 2 ? style : 0;
+    return style >= 0 && style <= 3 ? style : 0;
 }
 
 BOOL YTKACEDownloadsEnabled(void) {

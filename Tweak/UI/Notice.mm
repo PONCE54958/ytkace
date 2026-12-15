@@ -17,15 +17,7 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
         return NO;
     }
     if (glass == nil) {
-        UIVisualEffect *effect = (UIVisualEffect *)YTKACESheetGlassEffect();
-        if (effect == nil) {
-            Class effectClass = NSClassFromString(@"UIGlassEffect");
-            SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-            const NSInteger effectStyle = 0;
-            effect = [effectClass respondsToSelector:styleSelector]
-                ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
-                : [effectClass new];
-        }
+        UIVisualEffect *effect = YTKACEGlassEffect();
         if (effect == nil) return NO;
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         glass.userInteractionEnabled = NO;
@@ -42,38 +34,18 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
             [glass.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
         ]];
     } else {
+        glass.effect = YTKACEGlassEffect();
         [view sendSubviewToBack:glass];
     }
-    // Frost and Clear keep the frosted material of the Settings toast. The
-    // Dark style is its own option and paints a black scrim above the glass.
+    // Frost keeps the frosted material of the Settings toast. Clear is Apple's
+    // thin glass and Dark is the tinted glass, so neither paints a material or
+    // a separate scrim on top of the effect.
     static const NSInteger materialTag = 0x594D4154;
     static const NSInteger scrimTag = 0x59544B;
-    const BOOL darkStyle = YTKACEPlayerGlassStyle() == 2;
+    [[view viewWithTag:scrimTag] removeFromSuperview];
     UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:materialTag];
-    UIView *scrim = [view viewWithTag:scrimTag];
-    if (darkStyle) {
-        [material removeFromSuperview];
-        material = nil;
-        if (scrim == nil) {
-            scrim = [UIView new];
-            scrim.tag = scrimTag;
-            scrim.userInteractionEnabled = NO;
-            scrim.translatesAutoresizingMaskIntoConstraints = NO;
-        }
-        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
-        [view insertSubview:scrim aboveSubview:glass];
-        [NSLayoutConstraint activateConstraints:@[
-            [scrim.topAnchor constraintEqualToAnchor:view.topAnchor],
-            [scrim.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
-            [scrim.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],
-            [scrim.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
-        ]];
-        scrim.layer.cornerRadius = view.layer.cornerRadius;
-        scrim.layer.cornerCurve = kCACornerCurveContinuous;
-        scrim.clipsToBounds = YES;
-    } else {
-        [scrim removeFromSuperview];
-        scrim = nil;
+    const CGFloat materialAlpha = YTKACEGlassMaterialAlpha();
+    if (materialAlpha > 0.0) {
         if (material == nil) {
             material = [[UIVisualEffectView alloc] initWithEffect:
                 [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
@@ -89,10 +61,14 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
                 [material.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]
             ]];
         }
+        material.alpha = materialAlpha;
         [view insertSubview:glass aboveSubview:material];
         material.layer.cornerRadius = view.layer.cornerRadius;
         material.layer.maskedCorners = glass.layer.maskedCorners;
         material.clipsToBounds = YES;
+    } else {
+        [material removeFromSuperview];
+        material = nil;
     }
     glass.layer.cornerRadius = view.layer.cornerRadius;
     view.backgroundColor = UIColor.clearColor;
