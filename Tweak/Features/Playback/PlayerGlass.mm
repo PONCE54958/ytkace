@@ -37,7 +37,7 @@ static NSArray<UIView *> *YTKACEFrostedLayers(UIView *frosted) {
 
 static UIVisualEffect *YTKACEPlayerGlassEffect(BOOL interactive) {
     UIVisualEffect *effect = YTKACEGlassEffect();
-    if (effect == nil) return;
+    if (effect == nil) return nil;
     SEL interactiveSelector = NSSelectorFromString(@"setInteractive:");
     if (interactive && [effect respondsToSelector:interactiveSelector]) {
         effect = [effect copy];
