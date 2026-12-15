@@ -254,10 +254,12 @@ static BOOL YTKACEHasSystemGlass(UIView *root) {
     return NO;
 }
 
-// The sheet draws a large system backdrop over our glass. Hiding that view
-// also hid the activity rows when they live inside it, which left an empty
-// glass card. Strip the blur and the flat fill instead, so the YTKACE glass
-// from the build 82 look shows through and the content stays on screen.
+// The sheet draws a large system backdrop over our glass. Hiding that view in
+// build 82 also hid the activity rows when they live inside it, which left an
+// empty glass card. Hide only the backdrop itself (the private blur layer or a
+// background with no content); when the large view also hosts rows, strip its
+// blur and fill but keep it on screen. That gives the build 82 glass again,
+// with the share content still visible.
 static BOOL YTKACEIsLargeBackdrop(UIView *view, UIView *reference) {
     if (view == nil || reference == nil || YTKACEIsDimmingView(view)) return NO;
     const CGFloat width = CGRectGetWidth(view.bounds);
@@ -271,16 +273,56 @@ static BOOL YTKACEIsLargeBackdrop(UIView *view, UIView *reference) {
         [name containsString:@"Blur"] || [name containsString:@"Material"];
 }
 
+static BOOL YTKACEViewHostsContent(UIView *view, NSInteger depth) {
+    if (view == nil || depth > 6) return NO;
+    for (UIView *subview in view.subviews) {
+        NSString *name = NSStringFromClass(subview.class);
+        if ([subview isKindOfClass:UILabel.class] || [subview isKindOfClass:UIControl.class] ||
+            [subview isKindOfClass:UITableView.class] ||
+            [subview isKindOfClass:UICollectionView.class] ||
+            [subview isKindOfClass:UITextView.class] ||
+            [subview isKindOfClass:UITextField.class] ||
+            [name containsString:@"Cell"] || [name containsString:@"Row"] ||
+            [name containsString:@"Text"] || [name containsString:@"Button"] ||
+            [name hasPrefix:@"_AS"] || [name hasPrefix:@"AS"]) {
+            return YES;
+        }
+        if (YTKACEViewHostsContent(subview, depth + 1)) return YES;
+    }
+    return NO;
+}
+
+// The private blur layers inside a UIVisualEffectView are what still paint a
+// tinted slab even after `effect` is nil. Hide those, never the content view
+// that holds the rows.
+static void YTKACEHideEffectBackdropLayers(UIView *view, NSInteger depth) {
+    if (view == nil || depth > 4) return;
+    for (UIView *subview in view.subviews) {
+        NSString *name = NSStringFromClass(subview.class);
+        if ([name containsString:@"Backdrop"] || [name containsString:@"Blur"] ||
+            [name containsString:@"Material"]) {
+            subview.hidden = YES;
+            continue;
+        }
+        YTKACEHideEffectBackdropLayers(subview, depth + 1);
+    }
+}
+
 static void YTKACEStripSystemBackdrops(UIView *root, UIView *reference, UIView *keep, NSInteger depth) {
     if (root == nil || depth > 6) return;
     for (UIView *subview in root.subviews) {
         if (subview == keep) continue;
         if (YTKACEIsLargeBackdrop(subview, reference)) {
+            YTKACEHideEffectBackdropLayers(subview, 0);
             if ([subview isKindOfClass:UIVisualEffectView.class]) {
                 ((UIVisualEffectView *)subview).effect = nil;
             }
             subview.backgroundColor = UIColor.clearColor;
             subview.layer.backgroundColor = NULL;
+            if (!YTKACEViewHostsContent(subview, 0)) {
+                subview.hidden = YES;
+                continue;
+            }
         }
         YTKACEStripSystemBackdrops(subview, reference, keep, depth + 1);
     }
