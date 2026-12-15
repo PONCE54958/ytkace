@@ -29,6 +29,86 @@ typedef void (^YTKACEAction)(UIViewController *controller);
 
 static const void *YTKACEItemAssociation = &YTKACEItemAssociation;
 static const void *YTKACEValueLabelAssociation = &YTKACEValueLabelAssociation;
+static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociation;
+
+// A live preview under the Custom glass slider, like the Liquid glass look
+// slider in SimpMusic: the glass sits over a colorful card and follows the
+// slider while it is dragged.
+@interface YTKACEGlassPreviewView : UIView
+@property(nonatomic, strong) CAGradientLayer *gradient;
+@property(nonatomic, strong) UIVisualEffectView *material;
+@property(nonatomic, strong) UIVisualEffectView *glass;
+@property(nonatomic, strong) UILabel *caption;
+- (void)refresh;
+@end
+
+@implementation YTKACEGlassPreviewView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self == nil) return nil;
+    self.layer.cornerRadius = 16.0;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.clipsToBounds = YES;
+    self.accessibilityLabel = YTKACELocalized(@"Liquid Glass preview");
+
+    _gradient = [CAGradientLayer layer];
+    _gradient.colors = @[(id)[UIColor colorWithRed:0.16 green:0.42 blue:0.96 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.48 green:0.22 blue:0.86 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.96 green:0.40 blue:0.52 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.98 green:0.72 blue:0.30 alpha:1.0].CGColor];
+    _gradient.startPoint = CGPointMake(0.0, 0.0);
+    _gradient.endPoint = CGPointMake(1.0, 1.0);
+    [self.layer addSublayer:_gradient];
+
+    _material = [[UIVisualEffectView alloc] initWithEffect:
+        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    _material.userInteractionEnabled = NO;
+    _material.clipsToBounds = YES;
+    [self addSubview:_material];
+
+    _glass = [[UIVisualEffectView alloc] initWithEffect:YTKACEGlassEffect()];
+    _glass.userInteractionEnabled = NO;
+    _glass.clipsToBounds = YES;
+    [self addSubview:_glass];
+
+    _caption = [UILabel new];
+    _caption.text = YTKACELocalized(@"Liquid Glass");
+    _caption.textColor = UIColor.whiteColor;
+    _caption.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    _caption.textAlignment = NSTextAlignmentCenter;
+    _caption.translatesAutoresizingMaskIntoConstraints = NO;
+    [_glass.contentView addSubview:_caption];
+    [NSLayoutConstraint activateConstraints:@[
+        [_caption.centerXAnchor constraintEqualToAnchor:_glass.contentView.centerXAnchor],
+        [_caption.centerYAnchor constraintEqualToAnchor:_glass.contentView.centerYAnchor]
+    ]];
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.gradient.frame = self.bounds;
+    const CGFloat width = MIN(210.0, CGRectGetWidth(self.bounds) - 48.0);
+    const CGFloat height = 48.0;
+    CGRect glassFrame = CGRectMake(round((CGRectGetWidth(self.bounds) - width) * 0.5),
+                                   round((CGRectGetHeight(self.bounds) - height) * 0.5),
+                                   width, height);
+    self.material.frame = glassFrame;
+    self.material.layer.cornerRadius = height * 0.5;
+    self.glass.frame = glassFrame;
+    self.glass.layer.cornerRadius = height * 0.5;
+}
+
+- (void)refresh {
+    self.glass.effect = YTKACEGlassEffect();
+    const CGFloat alpha = YTKACEGlassMaterialAlpha();
+    self.material.alpha = alpha;
+    self.material.hidden = alpha <= 0.001;
+    [self setNeedsLayout];
+}
+
+@end
 
 static NSArray<NSString *> *YTKACELocalizedList(NSArray<NSString *> *titles) {
     NSMutableArray *out = [NSMutableArray arrayWithCapacity:titles.count];
@@ -264,6 +344,9 @@ static NSString *YTKACESliderValueText(NSDictionary *item, double value) {
     }
     if ([unit isEqualToString:@"speed"]) {
         return [YTKACETrimmedNumber(value) stringByAppendingString:@"x"];
+    }
+    if ([unit isEqualToString:@"plain"]) {
+        return [NSString stringWithFormat:@"%.2f", value];
     }
     return [NSString stringWithFormat:YTKACELocalized(@"%@ seconds"),
             [NSString stringWithFormat:@"%.0f", value]];
@@ -1054,6 +1137,34 @@ willDisplayHeaderView:(UIView *)view
             [container.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor
                                                    constant:-8.0]
         ]];
+        if ([item[@"key"] isEqualToString:@"YTKACE.Preference.Glass.CustomTint"]) {
+            YTKACEGlassPreviewView *preview =
+                [[YTKACEGlassPreviewView alloc] initWithFrame:CGRectZero];
+            preview.translatesAutoresizingMaskIntoConstraints = NO;
+            [NSLayoutConstraint activateConstraints:@[
+                [preview.heightAnchor constraintEqualToConstant:96.0]
+            ]];
+            [container addArrangedSubview:preview];
+            [preview refresh];
+            objc_setAssociatedObject(slider, YTKACEGlassPreviewAssociation, preview,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+            UILabel *clearLabel = [UILabel new];
+            clearLabel.text = YTKACELocalized(@"Clear");
+            clearLabel.font = [UIFont systemFontOfSize:11.0];
+            clearLabel.textColor = UIColor.secondaryLabelColor;
+            UILabel *tintedLabel = [UILabel new];
+            tintedLabel.text = YTKACELocalized(@"Tinted");
+            tintedLabel.font = [UIFont systemFontOfSize:11.0];
+            tintedLabel.textColor = UIColor.secondaryLabelColor;
+            tintedLabel.textAlignment = NSTextAlignmentRight;
+            UIStackView *ends = [[UIStackView alloc] initWithArrangedSubviews:@[
+                clearLabel, tintedLabel
+            ]];
+            ends.axis = UILayoutConstraintAxisHorizontal;
+            ends.distribution = UIStackViewDistributionFillEqually;
+            [container addArrangedSubview:ends];
+        }
         cell.textLabel.text = nil;
         cell.accessoryView = nil;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
@@ -1222,8 +1333,18 @@ willDisplayHeaderView:(UIView *)view
     UILabel *label = objc_getAssociatedObject(sender, YTKACEValueLabelAssociation);
     double step = MAX(0.01, [item[@"step"] doubleValue]);
     double value = round(round(sender.value / step) * step * 100.0) / 100.0;
+    // The Custom look snaps to 0.5 near the middle, so the default frosted look
+    // is easy to land on again, like SimpMusic's slider.
+    if ([item[@"key"] isEqualToString:@"YTKACE.Preference.Glass.CustomTint"] &&
+        fabs(value - 0.5) < 0.041) {
+        value = 0.5;
+        sender.value = 0.5;
+    }
     YTKACESetPreferenceObject(item[@"key"], @(value));
     label.text = YTKACESliderValueText(item, value);
+    YTKACEGlassPreviewView *preview =
+        objc_getAssociatedObject(sender, YTKACEGlassPreviewAssociation);
+    if ([preview isKindOfClass:YTKACEGlassPreviewView.class]) [preview refresh];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -2309,7 +2430,7 @@ static NSDictionary *YTKACEGlassOptionsDefinition(void) {
                                @[@"Frost", @"Clear", @"Dark", @"Custom"], @[@0, @1, @2, @3], 0),
             YTKACEStackedSlider(@"Custom Glass Look",
                                 @"YTKACE.Preference.Glass.CustomTint",
-                                0.0, 1.0, 0.05, 0.5, @"")
+                                0.0, 1.0, 0.05, 0.5, @"plain")
         ],
         @[
             YTKACEToggleDetail(@"Shrink Tab Bar When Scrolling", @"Needs the Liquid Glass tab bar.",

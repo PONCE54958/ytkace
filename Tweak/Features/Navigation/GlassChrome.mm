@@ -48,7 +48,11 @@ static BOOL YTKACEGlassChromeEnabled(void) {
 
 static UIVisualEffectView *YTKACEChromeGlass(UIView *owner, const void *key) {
     UIVisualEffectView *glass = objc_getAssociatedObject(owner, key);
-    if (glass != nil) return glass;
+    if (glass != nil) {
+        // Follow the selected style, including live Custom slider changes.
+        glass.effect = YTKACEGlassEffect();
+        return glass;
+    }
     UIVisualEffect *effect = YTKACEGlassEffect();
     glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;

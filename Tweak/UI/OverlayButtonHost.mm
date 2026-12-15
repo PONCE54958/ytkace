@@ -1960,6 +1960,10 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
         if (glass == nil) return;
         glass.alpha = row.alpha;
         [glasses addObject:glass];
+    } else {
+        // Custom keeps moving with its slider; refresh the capsule without
+        // rebuilding it so the row's fade is not disturbed.
+        glass.effect = YTKACEGlassEffect();
     }
     if (glass.superview != overlay) {
         [glass removeFromSuperview];

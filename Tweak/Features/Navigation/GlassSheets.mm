@@ -873,6 +873,24 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
     return NO;
 }
 
+// iOS's own page sheets (Settings, Sleep Timer, Share) already have their
+// regular system glass. Frost keeps that exact look; Clear, Dark and Custom
+// need their own effect, so paint it on the sheet and hide the system backdrop
+// that would otherwise sit on top of it.
+static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
+    if (controller == nil || YTKACEGlassWantsMaterial()) return;
+    UIView *presented = controller.presentationController.presentedView;
+    if (presented == nil || CGRectIsEmpty(presented.bounds)) presented = controller.view;
+    UIView *container = controller.presentationController.containerView;
+    if (presented == nil) return;
+    YTKACEApplyPanelGlass(presented, 28.0);
+    UIVisualEffectView *glass = objc_getAssociatedObject(presented, YTKACESheetGlassAssociation);
+    if (glass != nil) {
+        YTKACEHideSystemBackdrops(presented, presented, glass, 0);
+    }
+    if (container != nil) YTKACEHideSystemBackdrops(container, presented, presented, 0);
+}
+
 static void YTKACEApplySheetGlass(UIViewController *controller) {
     if (!YTKACESheetGlassEnabled() || !controller.isViewLoaded) return;
     // The system share sheet is a UIActivityViewController: it has none of
@@ -943,11 +961,13 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     if (YTKACEIsPlaylistSheet(controller)) {
         if (YTKACEIsNativeSheet(controller)) {
             YTKACEFitNativeSheet(controller);
+            YTKACEApplyStyleToNativeSheet(controller);
             return;
         }
         YTKACEDebugLog(@"sheetplaylist", @"panel glass on %@", NSStringFromClass(controller.class));
     } else if (YTKACEIsNativeSheet(controller)) {
         YTKACEFitNativeSheet(controller);
+        YTKACEApplyStyleToNativeSheet(controller);
         return;
     }
     UIView *sheet = YTKACEFindViewOfClass(controller.view, @"YTDraggableView");

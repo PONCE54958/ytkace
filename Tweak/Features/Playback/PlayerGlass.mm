@@ -569,6 +569,9 @@ static void YTKACEApplyFrostedGlass(UIView *receiver) {
         objc_setAssociatedObject(receiver, YTKACEPlayerGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(receiver, YTKACEPlayerGlassStyleAssociation, @(style),
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (style == 3) {
+        UIVisualEffect *current = YTKACEPlayerGlassEffect(NO);
+        if (current != nil) glass.effect = current;
     }
     if (glass.superview != receiver) [receiver insertSubview:glass atIndex:0];
     glass.frame = receiver.bounds;
