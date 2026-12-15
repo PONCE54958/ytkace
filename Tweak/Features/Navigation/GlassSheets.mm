@@ -450,8 +450,10 @@ static CGFloat YTKACECustomTintAlpha(void) {
     return YTKACECustomGlassLook() * 0.30;
 }
 
-extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
-    const NSInteger style = YTKACEPlayerGlassStyle();
+// Builds the panel glass for one style. Kept separate so the Custom preview in
+// Settings shows the exact glass the Custom style paints, instead of a separate
+// approximation that drifts from the real thing.
+extern "C" UIVisualEffect *YTKACEGlassEffectForStyle(NSInteger style) {
     // Every style builds its own effect. Reusing the effect captured from a
     // system sheet let one style leak into another (Frost could end up with the
     // glass borrowed for Clear or Dark), so the styles stay independent.
@@ -460,15 +462,9 @@ extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     // Clear keeps the panel glass it had before the slider existed: the
     // regular UIGlassEffect with the frosted material, which is the look the
-    // user wants on sheets, toasts, popups and Share. The player controls use
-    // YTKACEPlayerControlGlassEffect, which keeps Apple's thin clear glass for
-    // the buttons and rows.
+    // user wants on sheets, toasts, popups and Share. Custom is built from the
+    // same Clear glass and the slider only adds its tint.
     NSInteger effectStyle = 0;
-    if (style == 3) {
-        // Custom starts from Apple's clear glass; the slider only adds veil
-        // and tint, so dragging is continuous and never jumps styles.
-        effectStyle = 1;
-    }
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
         ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
         : [effectClass new];
@@ -491,12 +487,15 @@ extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
     return effect;
 }
 
+extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
+    return YTKACEGlassEffectForStyle(YTKACEPlayerGlassStyle());
+}
+
 extern "C" CGFloat YTKACEGlassMaterialAlpha(void) {
     const NSInteger style = YTKACEPlayerGlassStyle();
-    // Frost and Clear share the frosted material from before the slider.
-    // Dark is the tinted glass without material, and Custom fades it in.
-    if (style == 0 || style == 1) return 1.0;
-    if (style == 3) return YTKACECustomGlassLook();
+    // Frost, Clear and Custom share the frosted material from before the
+    // slider. Dark is the tinted glass without material.
+    if (style == 0 || style == 1 || style == 3) return 1.0;
     return 0.0;
 }
 
@@ -983,6 +982,8 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
             glass.layer.cornerRadius = radius;
             glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+            YTKACEHideSystemBackdrops(target, target, glass, 0);
+            YTKACEHideSystemBackdrops(container, target, target, 0);
         } else {
             YTKACEClearSheetBackgrounds(target, target, nil, 0);
             YTKACEClearFullPanelFills(target, target, nil, 0);

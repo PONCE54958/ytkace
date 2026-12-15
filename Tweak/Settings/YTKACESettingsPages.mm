@@ -101,28 +101,12 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
 }
 
 - (void)refresh {
-    // The preview always shows the Custom look, even while another style is
-    // selected, so dragging the slider visibly changes the glass right away.
-    id stored = YTKACEPreferenceObject(@"YTKACE.Preference.Glass.CustomTint");
-    double value = [stored isKindOfClass:NSNumber.class] ? [stored doubleValue] : 0.5;
-    if (!isfinite(value)) value = 0.5;
-    const CGFloat look = (CGFloat)MIN(1.0, MAX(0.0, value));
-
-    Class effectClass = NSClassFromString(@"UIGlassEffect");
-    SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
-        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 1)
-        : [effectClass new];
-    const CGFloat tintAlpha = look * 0.30;
-    SEL tintSelector = NSSelectorFromString(@"setTintColor:");
-    if (tintAlpha > 0.0 && effect != nil && [effect respondsToSelector:tintSelector]) {
-        effect = [effect copy];
-        ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
-                                              [UIColor colorWithWhite:0.0 alpha:tintAlpha]);
-    }
-    self.glass.effect = effect;
-    self.material.alpha = look;
-    self.material.hidden = look <= 0.001;
+    // Custom is built from the integrated Clear glass, so the preview uses the
+    // exact effect the Custom style paints (Clear plus the slider's tint)
+    // instead of a separate approximation.
+    self.glass.effect = YTKACEGlassEffectForStyle(3);
+    self.material.alpha = 1.0;
+    self.material.hidden = NO;
     [self setNeedsLayout];
 }
 

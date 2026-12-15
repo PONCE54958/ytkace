@@ -14,6 +14,7 @@ extern "C" {
 #endif
 FOUNDATION_EXPORT UIVisualEffect *YTKACESheetGlassEffect(void);
 FOUNDATION_EXPORT UIVisualEffect *YTKACEGlassEffect(void);
+FOUNDATION_EXPORT UIVisualEffect *YTKACEGlassEffectForStyle(NSInteger style);
 FOUNDATION_EXPORT BOOL YTKACEGlassWantsMaterial(void);
 FOUNDATION_EXPORT CGFloat YTKACEGlassMaterialAlpha(void);
 FOUNDATION_EXPORT UIVisualEffect *YTKACEPlayerControlGlassEffect(void);
