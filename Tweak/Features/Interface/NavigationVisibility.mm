@@ -592,7 +592,7 @@ static void YTKACEApplyMinimizeButtonGlass(UIView *button) {
     const NSInteger style = YTKACEPlayerGlassStyle();
     if (glass != nil && glass.tag != (NSInteger)(style + 100)) { [glass removeFromSuperview]; glass = nil; }
     if (glass == nil) {
-        UIVisualEffect *effect = YTKACEGlassEffect();
+        UIVisualEffect *effect = YTKACEPlayerControlGlassEffect();
         if (effect == nil) return;
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         glass.userInteractionEnabled = NO;

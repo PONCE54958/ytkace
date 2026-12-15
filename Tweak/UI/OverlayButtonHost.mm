@@ -1629,7 +1629,7 @@ static void YTKACERefreshOverlayGlyph(UIButton *button) {
 
 static UIVisualEffectView *YTKACENewRowGlass(void) {
     const NSInteger style = YTKACEPlayerGlassStyle();
-    UIVisualEffect *effect = YTKACEGlassEffect();
+    UIVisualEffect *effect = YTKACEPlayerControlGlassEffect();
     if (effect == nil) return nil;
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
@@ -1963,7 +1963,7 @@ static void YTKACERefreshOverlayRowGlass(UIStackView *row, NSString *zone) {
     } else {
         // Custom keeps moving with its slider; refresh the capsule without
         // rebuilding it so the row's fade is not disturbed.
-        glass.effect = YTKACEGlassEffect();
+        glass.effect = YTKACEPlayerControlGlassEffect();
     }
     if (glass.superview != overlay) {
         [glass removeFromSuperview];

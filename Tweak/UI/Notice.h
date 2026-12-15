@@ -16,6 +16,7 @@ FOUNDATION_EXPORT UIVisualEffect *YTKACESheetGlassEffect(void);
 FOUNDATION_EXPORT UIVisualEffect *YTKACEGlassEffect(void);
 FOUNDATION_EXPORT BOOL YTKACEGlassWantsMaterial(void);
 FOUNDATION_EXPORT CGFloat YTKACEGlassMaterialAlpha(void);
+FOUNDATION_EXPORT UIVisualEffect *YTKACEPlayerControlGlassEffect(void);
 #ifdef __cplusplus
 }
 #endif

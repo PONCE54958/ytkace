@@ -50,10 +50,10 @@ static UIVisualEffectView *YTKACEChromeGlass(UIView *owner, const void *key) {
     UIVisualEffectView *glass = objc_getAssociatedObject(owner, key);
     if (glass != nil) {
         // Follow the selected style, including live Custom slider changes.
-        glass.effect = YTKACEGlassEffect();
+        glass.effect = YTKACEPlayerControlGlassEffect();
         return glass;
     }
-    UIVisualEffect *effect = YTKACEGlassEffect();
+    UIVisualEffect *effect = YTKACEPlayerControlGlassEffect();
     glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     glass.backgroundColor = UIColor.clearColor;
@@ -267,7 +267,7 @@ static void YTKACEApplyNativeTopGlass(UIView *container) {
 
 UIView *YTKACEMakeSettingsGlass(void) {
     if (!YTKACELiquidGlassAvailable() || !YTKACETabBarOwnGlass()) return nil;
-    UIVisualEffect *effect = YTKACEGlassEffect();
+    UIVisualEffect *effect = YTKACEPlayerControlGlassEffect();
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     glass.clipsToBounds = YES;

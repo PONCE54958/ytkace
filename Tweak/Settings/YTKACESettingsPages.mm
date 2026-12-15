@@ -908,6 +908,10 @@ static BOOL YTKACESettingsPageIsClear(UIViewController *controller) {
         return 92.0;
     }
     if ([type isEqualToString:@"slider"]) {
+        if ([item[@"key"] isEqualToString:@"YTKACE.Preference.Glass.CustomTint"]) {
+            // The live preview adds a 96 pt card below the track.
+            return 214.0;
+        }
         return [item[@"stacked"] boolValue] ? 78.0 : 58.0;
     }
     if ([type isEqualToString:@"segmented"] && [item[@"stacked"] boolValue]) {
@@ -1141,6 +1145,8 @@ willDisplayHeaderView:(UIView *)view
             YTKACEGlassPreviewView *preview =
                 [[YTKACEGlassPreviewView alloc] initWithFrame:CGRectZero];
             preview.translatesAutoresizingMaskIntoConstraints = NO;
+            // The card is only a preview; it must never eat the slider's touches.
+            preview.userInteractionEnabled = NO;
             [NSLayoutConstraint activateConstraints:@[
                 [preview.heightAnchor constraintEqualToConstant:96.0]
             ]];
@@ -1163,6 +1169,7 @@ willDisplayHeaderView:(UIView *)view
             ]];
             ends.axis = UILayoutConstraintAxisHorizontal;
             ends.distribution = UIStackViewDistributionFillEqually;
+            ends.userInteractionEnabled = NO;
             [container addArrangedSubview:ends];
         }
         cell.textLabel.text = nil;

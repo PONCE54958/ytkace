@@ -231,7 +231,7 @@ static UIColor *YTKACEPanelRed(void) {
 // layout only runs on the iPhone Duo (iOS 27), where it always exists; elsewhere
 // this returns nil and a tile is left without a background.
 static UIVisualEffectView *YTKACEPanelGlass(void) {
-    UIVisualEffect *effect = YTKACEGlassEffect();
+    UIVisualEffect *effect = YTKACEPlayerControlGlassEffect();
     if (effect == nil) return nil;
     [effect setValue:@YES forKey:@"interactive"];
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];

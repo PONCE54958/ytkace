@@ -2061,7 +2061,7 @@ static BOOL YTKACECanForceOrientation(void) {
         button.backgroundColor = UIColor.clearColor;
         return;
     }
-    UIVisualEffect *effect = YTKACEGlassEffect();
+    UIVisualEffect *effect = YTKACEPlayerControlGlassEffect();
     if (effect == nil) return;
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
