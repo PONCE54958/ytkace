@@ -458,14 +458,15 @@ extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     if (effectClass == Nil) return nil;
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
-    // Clear is Apple's thin glass on every surface, exactly as it was before
-    // the slider existed: panels, toasts, popups, rows, buttons and sheets all
-    // get the same clear effect instead of mixing a frosted panel with clear
-    // controls.
+    // Clear keeps the panel glass it had before the slider existed: the
+    // regular UIGlassEffect with the frosted material, which is the look the
+    // user wants on sheets, toasts, popups and Share. The player controls use
+    // YTKACEPlayerControlGlassEffect, which keeps Apple's thin clear glass for
+    // the buttons and rows.
     NSInteger effectStyle = 0;
-    if (style == 1 || style == 3) {
-        // Custom starts from Apple's clear glass too; the slider only adds
-        // veil and tint, so dragging is continuous and never jumps styles.
+    if (style == 3) {
+        // Custom starts from Apple's clear glass; the slider only adds veil
+        // and tint, so dragging is continuous and never jumps styles.
         effectStyle = 1;
     }
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
@@ -492,9 +493,9 @@ extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
 
 extern "C" CGFloat YTKACEGlassMaterialAlpha(void) {
     const NSInteger style = YTKACEPlayerGlassStyle();
-    // Only Frost (and the tinted end of Custom) draws the frosted material.
-    // Clear stays pure thin glass, the same as before the slider.
-    if (style == 0) return 1.0;
+    // Frost and Clear share the frosted material from before the slider.
+    // Dark is the tinted glass without material, and Custom fades it in.
+    if (style == 0 || style == 1) return 1.0;
     if (style == 3) return YTKACECustomGlassLook();
     return 0.0;
 }
@@ -912,9 +913,9 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
 // need their own effect, so paint it on the sheet and hide the system backdrop
 // that would otherwise sit on top of it.
 static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
-    // Frost and Clear keep iOS's own sheet glass, as before the slider. Only
-    // Dark and Custom paint their own effect on native sheets.
-    if (controller == nil || YTKACEPlayerGlassStyle() <= 1) return;
+    // Frost keeps iOS's own sheet glass. Clear, Dark and Custom paint their
+    // own effect on native sheets, as in the build before the slider.
+    if (controller == nil || YTKACEPlayerGlassStyle() == 0) return;
     UIView *presented = controller.presentationController.presentedView;
     if (presented == nil || CGRectIsEmpty(presented.bounds)) presented = controller.view;
     UIView *container = controller.presentationController.containerView;
@@ -969,12 +970,11 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         // Frost can reuse iOS's own sheet glass (the same one Settings and the
         // Sleep Timer use). Clear and Dark are explicit choices, so the sheet
         // must get that effect too instead of keeping the regular system glass.
-        // Frost and Clear leave the share sheet on iOS's own glass, which is
-        // what kept the activity rows and their text readable before the
-        // slider. Dark and Custom paint their glass underneath the content but
-        // never hide the system backdrop: that backdrop also hosts the share
-        // rows, so hiding it made the sheet look like an empty glass card.
-        BOOL systemGlass = YTKACEPlayerGlassStyle() <= 1 &&
+        // Only Frost reuses iOS's own share glass. Clear, Dark and Custom get
+        // YTKACE's liquid glass underneath the content, never Apple's thin
+        // glass and never hiding the system backdrop: that backdrop also hosts
+        // the share rows, so hiding it made the sheet look like an empty card.
+        BOOL systemGlass = YTKACEPlayerGlassStyle() == 0 &&
             (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
         if (!systemGlass) {
             YTKACEApplyPanelGlass(target, 28.0);
