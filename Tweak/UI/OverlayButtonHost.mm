@@ -1,4 +1,5 @@
 #import "OverlayButtonHost.h"
+#import "Notice.h"
 #import "OverlayButtonLayout.h"
 #import "../Features/Downloads/DownloadLog.h"
 #import "../YTKACE.h"
@@ -2504,7 +2505,6 @@ void YTKACEPresentNativeSheet(NSString *title,
 #pragma mark - Buttons in the fullscreen ⋯ menu
 
 #import "../Runtime/Localization.h"
-#import "Notice.h"
 
 static IMP OriginalSheetPresentFromView;
 static IMP OriginalSheetPresentFromViewScrim;
