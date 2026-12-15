@@ -1333,13 +1333,6 @@ willDisplayHeaderView:(UIView *)view
     UILabel *label = objc_getAssociatedObject(sender, YTKACEValueLabelAssociation);
     double step = MAX(0.01, [item[@"step"] doubleValue]);
     double value = round(round(sender.value / step) * step * 100.0) / 100.0;
-    // The Custom look snaps to 0.5 near the middle, so the default frosted look
-    // is easy to land on again, like SimpMusic's slider.
-    if ([item[@"key"] isEqualToString:@"YTKACE.Preference.Glass.CustomTint"] &&
-        fabs(value - 0.5) < 0.041) {
-        value = 0.5;
-        sender.value = 0.5;
-    }
     YTKACESetPreferenceObject(item[@"key"], @(value));
     label.text = YTKACESliderValueText(item, value);
     YTKACEGlassPreviewView *preview =
@@ -2430,7 +2423,7 @@ static NSDictionary *YTKACEGlassOptionsDefinition(void) {
                                @[@"Frost", @"Clear", @"Dark", @"Custom"], @[@0, @1, @2, @3], 0),
             YTKACEStackedSlider(@"Custom Glass Look",
                                 @"YTKACE.Preference.Glass.CustomTint",
-                                0.0, 1.0, 0.05, 0.5, @"plain")
+                                0.0, 1.0, 0.01, 0.5, @"plain")
         ],
         @[
             YTKACEToggleDetail(@"Shrink Tab Bar When Scrolling", @"Needs the Liquid Glass tab bar.",

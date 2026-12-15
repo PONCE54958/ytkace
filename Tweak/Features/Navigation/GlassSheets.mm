@@ -445,15 +445,16 @@ static CGFloat YTKACECustomGlassLook(void) {
 // The Custom style follows SimpMusic's Liquid glass look slider: 0 is the
 // clearest glass, 0.5 the regular frosted glass, and 1 the most tinted glass.
 static CGFloat YTKACECustomTintAlpha(void) {
-    const CGFloat look = YTKACECustomGlassLook();
-    return look > 0.5 ? (look - 0.5) * 2.0 * 0.45 : 0.0;
+    // A free 0–1 tint that grows with the slider instead of switching on at
+    // the middle, so Custom never looks like Frost + Dark mixed together.
+    return YTKACECustomGlassLook() * 0.30;
 }
 
 extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
     const NSInteger style = YTKACEPlayerGlassStyle();
-    // Frost reuses the exact effect borrowed from iOS's own sheets. Clear,
-    // Dark and Custom are explicit styles, so they build their own glass.
-    if (style == 0 && YTKACESystemSheetEffect != nil) return YTKACESystemSheetEffect;
+    // Every style builds its own effect. Reusing the effect captured from a
+    // system sheet let one style leak into another (Frost could end up with the
+    // glass borrowed for Clear or Dark), so the styles stay independent.
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     if (effectClass == Nil) return nil;
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
@@ -461,7 +462,9 @@ extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
     if (style == 1) {
         effectStyle = 1;
     } else if (style == 3) {
-        effectStyle = YTKACECustomGlassLook() < 0.5 ? 1 : 0;
+        // Custom always starts from Apple's clear glass; the slider only adds
+        // veil and tint, so dragging is continuous and never jumps styles.
+        effectStyle = 1;
     }
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
         ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
@@ -488,10 +491,7 @@ extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
 extern "C" CGFloat YTKACEGlassMaterialAlpha(void) {
     const NSInteger style = YTKACEPlayerGlassStyle();
     if (style == 0) return 1.0;
-    if (style == 3) {
-        const CGFloat look = YTKACECustomGlassLook();
-        return look > 0.5 ? (look - 0.5) * 2.0 : 0.0;
-    }
+    if (style == 3) return YTKACECustomGlassLook();
     return 0.0;
 }
 
@@ -878,7 +878,7 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
 // need their own effect, so paint it on the sheet and hide the system backdrop
 // that would otherwise sit on top of it.
 static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
-    if (controller == nil || YTKACEGlassWantsMaterial()) return;
+    if (controller == nil || YTKACEPlayerGlassStyle() == 0) return;
     UIView *presented = controller.presentationController.presentedView;
     if (presented == nil || CGRectIsEmpty(presented.bounds)) presented = controller.view;
     UIView *container = controller.presentationController.containerView;
@@ -933,7 +933,7 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         // Frost can reuse iOS's own sheet glass (the same one Settings and the
         // Sleep Timer use). Clear and Dark are explicit choices, so the sheet
         // must get that effect too instead of keeping the regular system glass.
-        BOOL systemGlass = YTKACEGlassWantsMaterial() &&
+        BOOL systemGlass = YTKACEPlayerGlassStyle() == 0 &&
             (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
         if (!systemGlass) {
             YTKACEApplyPanelGlass(target, 28.0);
