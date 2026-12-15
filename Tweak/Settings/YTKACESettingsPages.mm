@@ -101,10 +101,28 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
 }
 
 - (void)refresh {
-    self.glass.effect = YTKACEGlassEffect();
-    const CGFloat alpha = YTKACEGlassMaterialAlpha();
-    self.material.alpha = alpha;
-    self.material.hidden = alpha <= 0.001;
+    // The preview always shows the Custom look, even while another style is
+    // selected, so dragging the slider visibly changes the glass right away.
+    id stored = YTKACEPreferenceObject(@"YTKACE.Preference.Glass.CustomTint");
+    double value = [stored isKindOfClass:NSNumber.class] ? [stored doubleValue] : 0.5;
+    if (!isfinite(value)) value = 0.5;
+    const CGFloat look = (CGFloat)MIN(1.0, MAX(0.0, value));
+
+    Class effectClass = NSClassFromString(@"UIGlassEffect");
+    SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+    UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
+        ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 1)
+        : [effectClass new];
+    const CGFloat tintAlpha = look * 0.30;
+    SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+    if (tintAlpha > 0.0 && effect != nil && [effect respondsToSelector:tintSelector]) {
+        effect = [effect copy];
+        ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSelector,
+                                              [UIColor colorWithWhite:0.0 alpha:tintAlpha]);
+    }
+    self.glass.effect = effect;
+    self.material.alpha = look;
+    self.material.hidden = look <= 0.001;
     [self setNeedsLayout];
 }
 
@@ -910,7 +928,7 @@ static BOOL YTKACESettingsPageIsClear(UIViewController *controller) {
     if ([type isEqualToString:@"slider"]) {
         if ([item[@"key"] isEqualToString:@"YTKACE.Preference.Glass.CustomTint"]) {
             // The live preview adds a 96 pt card below the track.
-            return 214.0;
+            return 226.0;
         }
         return [item[@"stacked"] boolValue] ? 78.0 : 58.0;
     }
