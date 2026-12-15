@@ -879,16 +879,14 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
 }
 
 // iOS's own page sheets (Settings, Sleep Timer, Share) already have their
-// regular system glass. Frost and Clear keep that exact look; Dark and Custom
-// need their own effect, so paint it on the sheet and hide the system backdrop
-// that would otherwise sit on top of it.
+// regular system glass. Frost keeps that exact look; Clear, Dark and Custom
+// paint their own effect underneath the content, which stays on top.
 static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
     // Frost keeps iOS's own sheet glass. Clear, Dark and Custom paint their
     // own effect on native sheets, as in the build before the slider.
     if (controller == nil || YTKACEPlayerGlassStyle() == 0) return;
     UIView *presented = controller.presentationController.presentedView;
     if (presented == nil || CGRectIsEmpty(presented.bounds)) presented = controller.view;
-    UIView *container = controller.presentationController.containerView;
     if (presented == nil) return;
     YTKACEApplyPanelGlass(presented, 28.0);
     // Never hide the sheet's system backdrops: on the share sheet they also
