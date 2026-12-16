@@ -850,6 +850,16 @@ static void YTKACECellLayout(UIView *receiver, SEL selector) {
     YTKACEScanAccountGlass(receiver, 0);
 }
 
+// A table cell needs its own original: sharing the collection cell's pointer
+// made one class call the other's layout and crashed the app.
+static IMP OriginalTableCellLayout;
+static void YTKACETableCellLayout(UIView *receiver, SEL selector) {
+    if (OriginalTableCellLayout != NULL) {
+        ((void (*)(id, SEL))OriginalTableCellLayout)(receiver, selector);
+    }
+    YTKACEScanAccountGlass(receiver, 0);
+}
+
 static void YTKACEQTMLightLayout(UIView *receiver, SEL selector) {
     if (OriginalQTMLightLayout != NULL) ((void (*)(id, SEL))OriginalQTMLightLayout)(receiver, selector);
     YTKACEApplyPlayerMinimizeGlass(receiver);
@@ -1190,7 +1200,7 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
     YTKACEInstallInstanceHook(@"UICollectionViewCell", @"layoutSubviews",
                               (IMP)YTKACECellLayout, &OriginalCellLayout);
     YTKACEInstallInstanceHook(@"UITableViewCell", @"layoutSubviews",
-                              (IMP)YTKACECellLayout, &OriginalCellLayout);
+                              (IMP)YTKACETableCellLayout, &OriginalTableCellLayout);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToWindow",
                               (IMP)YTKACETopMoveToWindow, &OriginalTopMoveToWindow);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToSuperview",
