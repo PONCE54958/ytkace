@@ -52,14 +52,32 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
     self.clipsToBounds = YES;
     self.accessibilityLabel = YTKACELocalized(@"Liquid Glass preview");
 
+    // A photo-like backdrop, not a flat gradient. The Liquid Glass needs
+    // detail and light behind it to show its refraction: a dark top that fades
+    // into a bright sunset gives the glass edge something to catch, the way a
+    // video thumbnail does behind a real sheet.
     _gradient = [CAGradientLayer layer];
-    _gradient.colors = @[(id)[UIColor colorWithRed:0.16 green:0.42 blue:0.96 alpha:1.0].CGColor,
-                         (id)[UIColor colorWithRed:0.48 green:0.22 blue:0.86 alpha:1.0].CGColor,
-                         (id)[UIColor colorWithRed:0.96 green:0.40 blue:0.52 alpha:1.0].CGColor,
-                         (id)[UIColor colorWithRed:0.98 green:0.72 blue:0.30 alpha:1.0].CGColor];
+    _gradient.colors = @[(id)[UIColor colorWithRed:0.05 green:0.09 blue:0.18 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.09 green:0.20 blue:0.36 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.35 green:0.30 blue:0.46 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.86 green:0.46 blue:0.30 alpha:1.0].CGColor,
+                         (id)[UIColor colorWithRed:0.98 green:0.78 blue:0.42 alpha:1.0].CGColor];
+    _gradient.locations = @[@0.0, @0.28, @0.58, @0.82, @1.0];
     _gradient.startPoint = CGPointMake(0.0, 0.0);
-    _gradient.endPoint = CGPointMake(1.0, 1.0);
+    _gradient.endPoint = CGPointMake(0.75, 1.0);
     [self.layer addSublayer:_gradient];
+
+    // Two soft light blooms, so the glass has highlights to bend.
+    CALayer *warm = [CALayer layer];
+    warm.backgroundColor = [UIColor colorWithRed:1.0 green:0.62 blue:0.32 alpha:0.55].CGColor;
+    warm.cornerRadius = 70.0;
+    warm.name = @"YTKACE.Preview.Warm";
+    [self.layer addSublayer:warm];
+    CALayer *cool = [CALayer layer];
+    cool.backgroundColor = [UIColor colorWithRed:0.35 green:0.55 blue:0.95 alpha:0.45].CGColor;
+    cool.cornerRadius = 55.0;
+    cool.name = @"YTKACE.Preview.Cool";
+    [self.layer addSublayer:cool];
 
     _material = [[UIVisualEffectView alloc] initWithEffect:
         [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
@@ -89,24 +107,44 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.gradient.frame = self.bounds;
-    const CGFloat width = MIN(210.0, CGRectGetWidth(self.bounds) - 48.0);
-    const CGFloat height = 48.0;
+    for (CALayer *layer in self.layer.sublayers) {
+        if ([layer.name isEqualToString:@"YTKACE.Preview.Warm"]) {
+            layer.frame = CGRectMake(CGRectGetWidth(self.bounds) * 0.42,
+                                     CGRectGetHeight(self.bounds) * 0.50, 140.0, 140.0);
+        } else if ([layer.name isEqualToString:@"YTKACE.Preview.Cool"]) {
+            layer.frame = CGRectMake(-40.0, -30.0, 110.0, 110.0);
+        }
+    }
+    // A sheet-shaped panel, not a capsule: this is the same panel glass that
+    // Clear, Custom, toasts and Share paint, so the preview stops looking like
+    // a different glass from the rest of the app.
+    const CGFloat width = MIN(248.0, CGRectGetWidth(self.bounds) - 44.0);
+    const CGFloat height = 64.0;
     CGRect glassFrame = CGRectMake(round((CGRectGetWidth(self.bounds) - width) * 0.5),
                                    round((CGRectGetHeight(self.bounds) - height) * 0.5),
                                    width, height);
     self.material.frame = glassFrame;
-    self.material.layer.cornerRadius = height * 0.5;
+    self.material.layer.cornerRadius = 20.0;
+    self.material.layer.cornerCurve = kCACornerCurveContinuous;
     self.glass.frame = glassFrame;
-    self.glass.layer.cornerRadius = height * 0.5;
+    self.glass.layer.cornerRadius = 20.0;
+    self.glass.layer.cornerCurve = kCACornerCurveContinuous;
 }
 
 - (void)refresh {
     // Custom is built from the integrated Clear glass, so the preview uses the
     // exact effect the Custom style paints (Clear plus the slider's tint)
     // instead of a separate approximation.
-    self.glass.effect = YTKACEGlassEffectForStyle(3);
+    // The same two layers the real panels use: the system material below and
+    // the integrated Clear glass above it (plus the Custom tint at this
+    // slider value). Nothing is approximated here.
+    self.material.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+    // Custom is Clear plus the slider tint, and Clear always keeps the
+    // material, so the preview keeps it at full strength whatever style is
+    // selected in the list.
     self.material.alpha = 1.0;
     self.material.hidden = NO;
+    self.glass.effect = YTKACEGlassEffectForStyle(3);
     [self setNeedsLayout];
 }
 
