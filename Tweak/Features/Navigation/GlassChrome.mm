@@ -672,6 +672,50 @@ static BOOL YTKACEAnyGlassEnabled(void) {
            YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Notices");
 }
 
+static void YTKACEClearCapsuleNodeFill(UIView *view) {
+    if (view == nil) return;
+    id node = nil;
+    @try { node = [view valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+    if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
+        ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:),
+                                              UIColor.clearColor);
+    }
+    if ([view.layer isKindOfClass:CALayer.class] && view.layer.backgroundColor != NULL) {
+        view.layer.backgroundColor = NULL;
+    }
+}
+
+// The chip's glass is kept while the button lives, so repaint it as soon as the
+// style or the Custom tint changes instead of waiting for a restart.
+static void YTKACERefreshCapsuleGlassIn(UIView *view) {
+    if (view == nil) return;
+    UIVisualEffectView *glass = objc_getAssociatedObject(view, YTKACEButtonGlassAssociation);
+    if (glass != nil) glass.effect = YTKACEPlayerControlGlassEffect();
+    for (UIView *subview in view.subviews) YTKACERefreshCapsuleGlassIn(subview);
+}
+
+static void YTKACERefreshCapsuleGlassEverywhere(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            YTKACERefreshCapsuleGlassIn(window);
+        }
+    }
+}
+
+__attribute__((constructor)) static void YTKACEInstallCapsuleGlassLiveStyle(void) {
+    [NSNotificationCenter.defaultCenter
+        addObserverForName:YTKACEPreferencesDidChangeNotification
+                    object:nil
+                     queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *note) {
+        NSString *key = note.userInfo[@"key"];
+        if (![key isEqualToString:@"YTKACE.Preference.Glass.PlayerStyle"] &&
+            ![key isEqualToString:@"YTKACE.Preference.Glass.CustomTint"]) return;
+        YTKACERefreshCapsuleGlassEverywhere();
+    }];
+}
+
 void YTKACEApplyCapsuleGlassToButton(UIView *button) {
     if (![button isKindOfClass:UIView.class] || button.window == nil) return;
     UIVisualEffectView *glass = objc_getAssociatedObject(button, YTKACEButtonGlassAssociation);
@@ -697,16 +741,34 @@ void YTKACEApplyCapsuleGlassToButton(UIView *button) {
     YTKACEQuietSystemButton(button);
     button.backgroundColor = UIColor.clearColor;
     button.layer.backgroundColor = UIColor.clearColor.CGColor;
+    // The chip can be Texture (the account switcher builds it with
+    // ASDisplayNode). In that case its solid capsule is painted by the node,
+    // not by UIView.backgroundColor, so clearing only the view left the fill
+    // on top of our glass. Clear the node background too.
+    YTKACEClearCapsuleNodeFill(button);
     // A container behind the label can draw its own solid capsule over ours.
     for (UIView *subview in button.subviews) {
         if (subview == glass || [subview isKindOfClass:UILabel.class] ||
             [subview isKindOfClass:UIImageView.class]) continue;
+        YTKACEClearCapsuleNodeFill(subview);
         CGColorRef fill = subview.layer.backgroundColor;
         CGFloat backgroundAlpha = subview.backgroundColor != nil
             ? CGColorGetAlpha(subview.backgroundColor.CGColor) : 0.0;
         if (backgroundAlpha > 0.01 || (fill != NULL && CGColorGetAlpha(fill) > 0.01)) {
             subview.backgroundColor = UIColor.clearColor;
             subview.layer.backgroundColor = UIColor.clearColor.CGColor;
+        }
+    }
+    // Some chips draw the capsule on a wrapper that is exactly the button's
+    // size. Clear that fill too, but never a bigger container (cells, rows).
+    UIView *host = button.superview;
+    if (host != nil) {
+        CGRect inHost = [button convertRect:button.bounds toView:host];
+        if (CGRectGetWidth(host.bounds) <= CGRectGetWidth(inHost) + 2.0 &&
+            CGRectGetHeight(host.bounds) <= CGRectGetHeight(inHost) + 2.0) {
+            YTKACEClearCapsuleNodeFill(host);
+            host.backgroundColor = UIColor.clearColor;
+            host.layer.backgroundColor = UIColor.clearColor.CGColor;
         }
     }
     YTKACEDebugLog(@"acctglass", @"glass on %@ id=%@ label=%@",
@@ -1126,6 +1188,8 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
     YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"layoutSubviews",
                               (IMP)YTKACEQTMLightLayout, &OriginalQTMLightLayout);
     YTKACEInstallInstanceHook(@"UICollectionViewCell", @"layoutSubviews",
+                              (IMP)YTKACECellLayout, &OriginalCellLayout);
+    YTKACEInstallInstanceHook(@"UITableViewCell", @"layoutSubviews",
                               (IMP)YTKACECellLayout, &OriginalCellLayout);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToWindow",
                               (IMP)YTKACETopMoveToWindow, &OriginalTopMoveToWindow);
