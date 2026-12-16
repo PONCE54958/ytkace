@@ -47,6 +47,44 @@ static UIVisualEffect *YTKACEPlayerGlassEffect(BOOL interactive) {
     return effect;
 }
 
+// Every glass this file puts on a player control. The views outlive a style
+// change, so they are tracked weakly and repainted the moment the style or the
+// Custom tint changes: no app restart and no waiting for YouTube's next layout.
+static NSHashTable<UIVisualEffectView *> *YTKACEInteractiveGlass;
+static NSHashTable<UIVisualEffectView *> *YTKACEPassiveGlass;
+
+static void YTKACETrackPlayerGlass(UIVisualEffectView *glass, BOOL interactive) {
+    if (glass == nil) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        YTKACEInteractiveGlass = [NSHashTable weakObjectsHashTable];
+        YTKACEPassiveGlass = [NSHashTable weakObjectsHashTable];
+        [NSNotificationCenter.defaultCenter
+            addObserverForName:YTKACEPreferencesDidChangeNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+            NSString *key = note.userInfo[@"key"];
+            if (![key isEqualToString:@"YTKACE.Preference.Glass.PlayerStyle"] &&
+                ![key isEqualToString:@"YTKACE.Preference.Glass.CustomTint"]) return;
+            const NSInteger style = YTKACEPlayerGlassStyle();
+            for (UIVisualEffectView *view in YTKACEInteractiveGlass.allObjects) {
+                UIVisualEffect *effect = YTKACEPlayerGlassEffect(YES);
+                if (effect != nil) view.effect = effect;
+                objc_setAssociatedObject(view, YTKACEPlayerWrapStyleAssociation, @(style),
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            for (UIVisualEffectView *view in YTKACEPassiveGlass.allObjects) {
+                UIVisualEffect *effect = YTKACEPlayerGlassEffect(NO);
+                if (effect != nil) view.effect = effect;
+                objc_setAssociatedObject(view, YTKACEPlayerGlassStyleAssociation, @(style),
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }];
+    });
+    [(interactive ? YTKACEInteractiveGlass : YTKACEPassiveGlass) addObject:glass];
+}
+
 
 // Glass whose touch area can be bigger than its shape (the miniplayer buttons are 56pt
 // around a 36pt circle).
@@ -196,6 +234,7 @@ static void YTKACEWrapOwner(UIView *owner) {
         // Player icons are white; without this they take the glass's grey tint.
         wrap.contentView.tintColor = UIColor.whiteColor;
         objc_setAssociatedObject(owner, YTKACEPlayerWrapAssociation, wrap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACETrackPlayerGlass(wrap, YES);
     }
     if (owner.superview != wrap.contentView) {
         UIView *host = owner.superview;
@@ -263,6 +302,7 @@ static void YTKACEWrapInside(UIView *owner) {
         // Player icons are white; without this they take the glass's grey tint.
         wrap.contentView.tintColor = UIColor.whiteColor;
         objc_setAssociatedObject(owner, YTKACEPlayerWrapAssociation, wrap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACETrackPlayerGlass(wrap, YES);
     }
     if (wrap.superview != owner) {
         [owner insertSubview:wrap atIndex:0];
@@ -507,6 +547,7 @@ static void YTKACEWrapPill(UIView *owner) {
         tap.cancelsTouchesInView = NO;
         [wrap addGestureRecognizer:tap];
         objc_setAssociatedObject(owner, YTKACEPlayerWrapAssociation, wrap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACETrackPlayerGlass(wrap, YES);
     }
     owner.clipsToBounds = NO;
     YTKACESyncPill(owner);
@@ -588,6 +629,7 @@ static void YTKACEApplyFrostedGlass(UIView *receiver) {
         objc_setAssociatedObject(receiver, YTKACEPlayerGlassAssociation, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(receiver, YTKACEPlayerGlassStyleAssociation, @(style),
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACETrackPlayerGlass(glass, NO);
     } else if (style == 3) {
         UIVisualEffect *current = YTKACEPlayerGlassEffect(NO);
         if (current != nil) glass.effect = current;
