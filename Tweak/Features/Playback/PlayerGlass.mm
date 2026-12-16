@@ -14,6 +14,7 @@ static const void *YTKACEPlayerGlassAssociation = &YTKACEPlayerGlassAssociation;
 static const void *YTKACEPlayerGlassStyleAssociation = &YTKACEPlayerGlassStyleAssociation;
 static const void *YTKACEPlayerWrapAssociation = &YTKACEPlayerWrapAssociation;
 static const void *YTKACEPillPortalsAssociation = &YTKACEPillPortalsAssociation;
+static const void *YTKACEPlayerWrapStyleAssociation = &YTKACEPlayerWrapStyleAssociation;
 
 static BOOL YTKACEInPlayerControls(UIView *view) {
     NSUInteger depth = 0;
@@ -107,10 +108,26 @@ static BOOL YTKACEEmptyChapter(UIView *owner, UIVisualEffectView *wrap) {
 
 static BOOL YTKACEWrapSyncing;
 
+// The control's glass is built once and kept while YouTube moves the control.
+// Without this it also kept the effect it was born with: after switching from
+// Dark to Clear, the buttons stayed dark. Refresh it whenever the style
+// changes, and on every pass for Custom so the slider stays live.
+static void YTKACERefreshWrapEffect(UIVisualEffectView *wrap) {
+    if (wrap == nil) return;
+    const NSInteger style = YTKACEPlayerGlassStyle();
+    NSNumber *usedStyle = objc_getAssociatedObject(wrap, YTKACEPlayerWrapStyleAssociation);
+    if (usedStyle != nil && usedStyle.integerValue == style && style != 3) return;
+    UIVisualEffect *effect = YTKACEPlayerGlassEffect(YES);
+    if (effect != nil) wrap.effect = effect;
+    objc_setAssociatedObject(wrap, YTKACEPlayerWrapStyleAssociation, @(style),
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // Keeps the glass on the control as YouTube moves, resizes, hides or fades it.
 static void YTKACESyncWrap(UIView *owner) {
     UIVisualEffectView *wrap = objc_getAssociatedObject(owner, YTKACEPlayerWrapAssociation);
     if (wrap == nil || owner.superview != wrap.contentView || YTKACEWrapSyncing) return;
+    YTKACERefreshWrapEffect(wrap);
     YTKACEWrapSyncing = YES;
     wrap.hidden = owner.hidden || YTKACEEmptyChapter(owner, wrap);
     wrap.alpha = owner.alpha;
@@ -213,6 +230,7 @@ static void YTKACEClearBlendFilters(CALayer *layer, NSInteger depth) {
 static void YTKACESyncInnerWrap(UIView *owner) {
     UIVisualEffectView *wrap = objc_getAssociatedObject(owner, YTKACEPlayerWrapAssociation);
     if (wrap == nil || wrap.superview != owner) return;
+    YTKACERefreshWrapEffect(wrap);
     for (UIView *subview in owner.subviews.copy) {
         if (subview == wrap) continue;
         CGRect frame = subview.frame;
@@ -446,6 +464,7 @@ static UIView *YTKACEMakePortal(UIView *source) {
 static void YTKACESyncPill(UIView *owner) {
     UIVisualEffectView *wrap = objc_getAssociatedObject(owner, YTKACEPlayerWrapAssociation);
     if (wrap == nil) return;
+    YTKACERefreshWrapEffect(wrap);
     if (wrap.superview != owner) [owner addSubview:wrap];
     else if (owner.subviews.lastObject != wrap) [owner bringSubviewToFront:wrap];
     NSMapTable<UIView *, UIView *> *portals = objc_getAssociatedObject(owner, YTKACEPillPortalsAssociation);
