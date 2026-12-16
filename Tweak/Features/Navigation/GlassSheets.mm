@@ -1008,30 +1008,6 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
             YTKACEStripSystemBackdrops(target, target, glass, 0);
             YTKACEStripSystemBackdrops(container, target, target, 0);
-            // Save to playlist gets its dark tone from YouTube's contextual
-            // dimming behind the sheet. The share sheet has no such dimming,
-            // so with the backdrop stripped it looked lighter than Save. In
-            // Dark, put the same dimming under the glass (never over it) so
-            // Share matches the Save sheet.
-            if (YTKACEPlayerGlassStyle() == 2 && glass.superview == target) {
-                static const NSInteger scrimTag = 0x59544B;
-                UIView *scrim = [target viewWithTag:scrimTag];
-                if (scrim == nil) {
-                    scrim = [UIView new];
-                    scrim.tag = scrimTag;
-                    scrim.userInteractionEnabled = NO;
-                    scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-                        UIViewAutoresizingFlexibleHeight;
-                }
-                scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
-                scrim.frame = target.bounds;
-                scrim.layer.cornerRadius = glass.layer.cornerRadius;
-                scrim.layer.cornerCurve = kCACornerCurveContinuous;
-                scrim.layer.masksToBounds = YES;
-                if (scrim.superview != target) [target insertSubview:scrim atIndex:0];
-                else [target sendSubviewToBack:scrim];
-                [target insertSubview:glass aboveSubview:scrim];
-            }
         } else {
             YTKACEClearSheetBackgrounds(target, target, nil, 0);
             YTKACEClearFullPanelFills(target, target, nil, 0);
@@ -1162,6 +1138,15 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     YTKACEClearSheetBackgrounds(sheet, sheet, glass, 0);
     YTKACEClearFullPanelFills(sheet, sheet, glass, 0);
     YTKACEClearBarFills(sheet, sheet, glass, 0);
+    // Dark never paints the frosted material, so anything the system still
+    // blurred under the sheet made it look like a light blur instead of our
+    // dark glass. Drop those backdrops and give the panel its own black tone
+    // behind the glass, the same one the Save sheet has.
+    if (!wantsMaterial) {
+        YTKACEStripSystemBackdrops(sheet, sheet, glass, 0);
+        sheet.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
+        sheet.layer.backgroundColor = NULL;
+    }
 }
 
 // Every button in one of our sheets or popups gets the same tiny held-down

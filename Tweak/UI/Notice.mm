@@ -71,7 +71,15 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
         material = nil;
     }
     glass.layer.cornerRadius = view.layer.cornerRadius;
-    view.backgroundColor = UIColor.clearColor;
+    // Dark is glass without the frosted material. The panel itself carries the
+    // black tone (never a blur), so toasts and popups look like the Dark
+    // sheets instead of a light blurred card.
+    if (YTKACEPlayerGlassStyle() == 2) {
+        view.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
+        view.layer.backgroundColor = NULL;
+    } else {
+        view.backgroundColor = UIColor.clearColor;
+    }
     view.layer.shadowOpacity = 0.0;
     if (dark) view.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     return YES;
