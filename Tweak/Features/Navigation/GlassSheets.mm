@@ -1008,6 +1008,27 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
             YTKACEStripSystemBackdrops(target, target, glass, 0);
             YTKACEStripSystemBackdrops(container, target, target, 0);
+            // From fullscreen the sheet comes up as a full-height page and the
+            // opaque system card can live in the presented view above the one
+            // we picked. Glass that view too and clear its fills, so the sheet
+            // looks exactly like the one opened from the video page.
+            if (presented != nil && presented != target && !CGRectIsEmpty(presented.bounds)) {
+                YTKACEApplyPanelGlass(presented, 28.0);
+                UIVisualEffectView *outerGlass =
+                    objc_getAssociatedObject(presented, YTKACESheetGlassAssociation);
+                if (outerGlass != nil) {
+                    const CGFloat outerRadius = presented.layer.cornerRadius > 0.0
+                        ? presented.layer.cornerRadius : 28.0;
+                    outerGlass.layer.cornerRadius = outerRadius;
+                    outerGlass.layer.maskedCorners = kCALayerMinXMinYCorner |
+                        kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner |
+                        kCALayerMaxXMaxYCorner;
+                    YTKACEStripSystemBackdrops(presented, presented, outerGlass, 0);
+                    YTKACEClearFullPanelFills(presented, presented, outerGlass, 0);
+                    YTKACEClearSheetBackgrounds(presented, presented, outerGlass, 0);
+                    YTKACEClearBarFills(presented, presented, outerGlass, 0);
+                }
+            }
         } else {
             YTKACEClearSheetBackgrounds(target, target, nil, 0);
             YTKACEClearFullPanelFills(target, target, nil, 0);
