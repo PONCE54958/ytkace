@@ -33,16 +33,16 @@
         {
           "version": "1.2.0",
           "buildVersion": "21.49.5",
-          "date": "2026-12-16T01:46:12Z",
+          "date": "2026-12-16T02:17:44Z",
           "localizedDescription": "PiP más fiable: se corrigió el hook que apagaba el auto-PiP del reproductor de descargas, ya no se piden dos arranques a la vez y los reintentos no se solapan. Además, Liquid Glass en Gemini, Compartir a pantalla completa y el panel de Novedades.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 144141613,
+          "size": 144141189,
           "minOSVersion": "17.0"
         }
       ],
       "version": "1.2.0",
-      "versionDate": "2026-12-16T01:46:12Z",
-      "size": 144141613
+      "versionDate": "2026-12-16T02:17:44Z",
+      "size": 144141189
     }
   ],
   "news": []
