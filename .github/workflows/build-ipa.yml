@@ -23,9 +23,12 @@ jobs:
 
   package:
     needs: [build]
-    # macos-latest/15 kept timing out while acquiring a runner, so use the
-    # Intel image, which has had free capacity.
-    runs-on: macos-13
+    # Package on Linux with the same Theos toolchain as the deb build. The
+    # macOS runners kept getting cancelled before they were assigned, which
+    # left the IPA unpublished.
+    runs-on: ubuntu-24.04
+    env:
+      THEOS: ${{ github.workspace }}/.theos
     steps:
       - uses: actions/checkout@v6
 
@@ -36,74 +39,33 @@ jobs:
 
       - uses: levibostian/action-hide-sensitive-inputs@v1
 
-      - name: Setup
-        run: brew install ldid dpkg
+      - name: Cache Theos
+        id: cache-theos
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.theos
+          key: roothide-theos-${{ runner.os }}-v1
 
-      - name: YouTube (latest via ipatool)
+      - name: Setup
+        if: steps.cache-theos.outputs.cache-hit != 'true'
+        run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: YouTube
         env:
           GH_TOKEN: ${{ github.token }}
-          # Pinned for reproducible builds. Bump deliberately after checking the
-          # upstream release notes.
-          IPATOOL_VERSION: v2.8.1
-          # Optional repo secrets for App Store auth (majd/ipatool). If absent,
-          # falls back to ipa_url input.
-          APPSTORE_APPLE_ID: ${{ secrets.APPSTORE_APPLE_ID }}
-          APPSTORE_PASSWORD: ${{ secrets.APPSTORE_PASSWORD }}
-          APPSTORE_2FA_CODE: ${{ secrets.APPSTORE_2FA_CODE }}
-          APPSTORE_KEYCHAIN_PASSPHRASE: ${{ secrets.APPSTORE_KEYCHAIN_PASSPHRASE }}
           IPA_URL_FALLBACK: ${{ inputs.ipa_url }}
         run: |
           set -euo pipefail
-          download_fallback() {
-            local url="$IPA_URL_FALLBACK"
-            if [[ "$url" == "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/"* ]]; then
-              curl --fail --location \
-                --header "Accept: application/octet-stream" \
-                --header "Authorization: Bearer $GH_TOKEN" \
-                "$url" --output YouTube.ipa
-            else
-              curl --fail --location "$url" --output YouTube.ipa
-            fi
-          }
-
-          fetched=0
-          if [[ -n "${APPSTORE_APPLE_ID:-}" && -n "${APPSTORE_PASSWORD:-}" ]]; then
-            echo "Installing ipatool ${IPATOOL_VERSION} (majd/ipatool)..."
-            IPATOOL_ARCHIVE="ipatool-${IPATOOL_VERSION}-macos-universal.tar.gz"
-            curl -fL "https://github.com/majd/ipatool/releases/download/${IPATOOL_VERSION}/${IPATOOL_ARCHIVE}" -o /tmp/ipatool.tgz
-            tar -xzf /tmp/ipatool.tgz -C /tmp
-            IPATOOL_BIN="$(find /tmp -type f -name ipatool -perm -0555 | head -n 1)"
-            if [[ -z "$IPATOOL_BIN" ]]; then
-              echo "ipatool binary not found after extract"; exit 1
-            fi
-            chmod +x "$IPATOOL_BIN" || true
-            "$IPATOOL_BIN" --version || true
-
-            echo "Authenticating with App Store via ipatool..."
-            auth_args=(auth login --email "$APPSTORE_APPLE_ID" --password "$APPSTORE_PASSWORD" --non-interactive)
-            if [[ -n "${APPSTORE_2FA_CODE:-}" ]]; then auth_args+=(--auth-code "$APPSTORE_2FA_CODE"); fi
-            if [[ -n "${APPSTORE_KEYCHAIN_PASSPHRASE:-}" ]]; then
-              "$IPATOOL_BIN" --non-interactive --keychain-passphrase "$APPSTORE_KEYCHAIN_PASSPHRASE" "${auth_args[@]}"
-              DL_PREFIX=("$IPATOOL_BIN" --non-interactive --keychain-passphrase "$APPSTORE_KEYCHAIN_PASSPHRASE")
-            else
-              "$IPATOOL_BIN" --non-interactive "${auth_args[@]}"
-              DL_PREFIX=("$IPATOOL_BIN" --non-interactive)
-            fi
-
-            BUNDLE_ID="com.google.ios.youtube"
-            echo "Downloading latest YouTube via ipatool..."
-            if "${DL_PREFIX[@]}" download --bundle-identifier "$BUNDLE_ID" --purchase --output /tmp/YouTube-latest.ipa; then
-              mv /tmp/YouTube-latest.ipa YouTube.ipa
-              fetched=1
-            else
-              echo "ipatool download failed; falling back to direct URL."
-            fi
+          url="$IPA_URL_FALLBACK"
+          if [[ "$url" == "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/"* ]]; then
+            curl --fail --location \
+              --header "Accept: application/octet-stream" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              "$url" --output YouTube.ipa
           else
-            echo "No App Store secrets configured; using direct IPA URL fallback."
-          fi
-
-          if [[ "$fetched" != "1" ]]; then
-            download_fallback
+            curl --fail --location "$url" --output YouTube.ipa
           fi
 
           file_type=$(file --mime-type -b YouTube.ipa)
@@ -117,7 +79,7 @@ jobs:
         run: |
           mkdir deb-root
           dpkg-deb -x packages/*.deb deb-root
-          export LDID="$(brew --prefix)/bin/ldid"
+          export LDID="$THEOS/toolchain/linux/iphone/bin/ldid"
           tweak_version="$(awk '/^Version:/ {print $2}' control)"
           youtube_version="$(python3 - <<'PY'
           import plistlib

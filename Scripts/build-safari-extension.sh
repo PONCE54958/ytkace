@@ -24,11 +24,39 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R "$SRC/Resources/." "$OUT/"
 cp "$SRC/Info.plist" "$OUT/Info.plist"
-plutil -replace CFBundleSupportedPlatforms -json "[\"$PLATFORM\"]" "$OUT/Info.plist"
 
-xcrun -sdk "$SDK" clang -target "$TARGET" -isysroot "$(xcrun -sdk "$SDK" --show-sdk-path)" \
-  -fobjc-arc -fapplication-extension -Os \
-  -e _NSExtensionMain -framework Foundation \
-  -o "$OUT/OpenInYTKACE" "$SRC/SafariWebExtensionHandler.m"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  plutil -replace CFBundleSupportedPlatforms -json "[\"$PLATFORM\"]" "$OUT/Info.plist"
+  xcrun -sdk "$SDK" clang -target "$TARGET" -isysroot "$(xcrun -sdk "$SDK" --show-sdk-path)" \
+    -fobjc-arc -fapplication-extension -Os \
+    -e _NSExtensionMain -framework Foundation \
+    -o "$OUT/OpenInYTKACE" "$SRC/SafariWebExtensionHandler.m"
+else
+  # The IPA is packaged on Linux with the Theos toolchain, so use the same
+  # clang and iPhoneOS SDK instead of xcrun/plutil (macOS-only).
+  TOOLCHAIN="${THEOS:-$HOME/theos}/toolchain/linux/iphone"
+  SDK_PATH="$(ls -d "${THEOS:-$HOME/theos}"/sdks/iPhoneOS*.sdk 2>/dev/null | tail -n 1 || true)"
+  if [[ -z "$SDK_PATH" ]]; then
+    SDK_PATH="$(ls -d "${THEOS:-$HOME/theos}"/sdks/*.sdk 2>/dev/null | tail -n 1 || true)"
+  fi
+  if [[ ! -x "$TOOLCHAIN/bin/clang" || ! -d "$SDK_PATH" ]]; then
+    echo "Theos clang or iPhoneOS SDK not found ($TOOLCHAIN, $SDK_PATH)" >&2
+    exit 1
+  fi
+  python3 - "$OUT/Info.plist" "$PLATFORM" <<'PY'
+import plistlib
+import sys
+path, platform = sys.argv[1], sys.argv[2]
+with open(path, "rb") as handle:
+    info = plistlib.load(handle)
+info["CFBundleSupportedPlatforms"] = [platform]
+with open(path, "wb") as handle:
+    plistlib.dump(info, handle)
+PY
+  "$TOOLCHAIN/bin/clang" -target "$TARGET" -isysroot "$SDK_PATH" \
+    -fobjc-arc -fapplication-extension -Os \
+    -e _NSExtensionMain -framework Foundation \
+    -o "$OUT/OpenInYTKACE" "$SRC/SafariWebExtensionHandler.m"
+fi
 
 echo "$OUT"
