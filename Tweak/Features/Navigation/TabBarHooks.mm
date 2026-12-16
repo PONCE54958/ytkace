@@ -3835,6 +3835,45 @@ static void YTKACEApplyShortsBackdrop(UIView *bar, BOOL shorts) {
     }
 }
 
+// The tab bar's glass is built once and kept while the bar lives. Without
+// this it kept the style it was born with: switching Frost/Clear/Dark or moving
+// the Custom slider only showed up after restarting the app. Repaint every
+// tracked bar (and its sliding lens) as soon as the style preference changes.
+static void YTKACERefreshPivotGlassIn(UIView *view) {
+    if (view == nil) return;
+    UIVisualEffectView *glass = objc_getAssociatedObject(view, YTKACEPivotBarGlassAssociation);
+    if (glass != nil) glass.effect = YTKACEMakeBarGlassEffect();
+    UIVisualEffectView *lens = objc_getAssociatedObject(view, YTKACEPivotBarLensAssociation);
+    if (lens != nil) lens.effect = YTKACEMakeGlassEffect(YES);
+    UIView *pill = objc_getAssociatedObject(view, YTKACEPivotBarPillAssociation);
+    if ([pill isKindOfClass:UIVisualEffectView.class]) {
+        ((UIVisualEffectView *)pill).effect = YTKACEMakeGlassEffect(YES);
+    }
+    for (UIView *subview in view.subviews) YTKACERefreshPivotGlassIn(subview);
+}
+
+static void YTKACERefreshPivotGlassEverywhere(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            YTKACERefreshPivotGlassIn(window);
+        }
+    }
+}
+
+__attribute__((constructor)) static void YTKACEInstallPivotGlassLiveStyle(void) {
+    [NSNotificationCenter.defaultCenter
+        addObserverForName:YTKACEPreferencesDidChangeNotification
+                    object:nil
+                     queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *note) {
+        NSString *key = note.userInfo[@"key"];
+        if (![key isEqualToString:@"YTKACE.Preference.Glass.PlayerStyle"] &&
+            ![key isEqualToString:@"YTKACE.Preference.Glass.CustomTint"]) return;
+        YTKACERefreshPivotGlassEverywhere();
+    }];
+}
+
 static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
     UIVisualEffectView *glass = objc_getAssociatedObject(receiver, YTKACEPivotBarGlassAssociation);
     BOOL wanted = YTKACETabBarOwnGlass() &&

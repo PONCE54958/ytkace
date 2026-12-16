@@ -67,17 +67,28 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
     _gradient.endPoint = CGPointMake(0.75, 1.0);
     [self.layer addSublayer:_gradient];
 
-    // Two soft light blooms, so the glass has highlights to bend.
-    CALayer *warm = [CALayer layer];
-    warm.backgroundColor = [UIColor colorWithRed:1.0 green:0.62 blue:0.32 alpha:0.55].CGColor;
-    warm.cornerRadius = 70.0;
-    warm.name = @"YTKACE.Preview.Warm";
-    [self.layer addSublayer:warm];
-    CALayer *cool = [CALayer layer];
-    cool.backgroundColor = [UIColor colorWithRed:0.35 green:0.55 blue:0.95 alpha:0.45].CGColor;
-    cool.cornerRadius = 55.0;
-    cool.name = @"YTKACE.Preview.Cool";
-    [self.layer addSublayer:cool];
+    // Hard-edged shapes behind the glass: a smooth gradient only showed the
+    // material's blur, so the preview read as plain blur instead of Liquid
+    // Glass. Circles and bars give the glass edges to refract and bend.
+    NSArray<NSDictionary *> *shapes = @[
+        @{@"name": @"YTKACE.Preview.Sun", @"color": [UIColor colorWithRed:1.0 green:0.72 blue:0.28 alpha:0.95],
+          @"x": @0.70, @"y": @0.22, @"w": @86.0, @"h": @86.0, @"r": @43.0},
+        @{@"name": @"YTKACE.Preview.Cool", @"color": [UIColor colorWithRed:0.30 green:0.62 blue:0.98 alpha:0.85],
+          @"x": @0.16, @"y": @0.72, @"w": @54.0, @"h": @54.0, @"r": @27.0},
+        @{@"name": @"YTKACE.Preview.Hot", @"color": [UIColor colorWithRed:1.0 green:0.38 blue:0.52 alpha:0.85],
+          @"x": @0.88, @"y": @0.78, @"w": @38.0, @"h": @38.0, @"r": @19.0},
+        @{@"name": @"YTKACE.Preview.Bar", @"color": [UIColor colorWithWhite:1.0 alpha:0.42],
+          @"x": @0.10, @"y": @0.12, @"w": @118.0, @"h": @10.0, @"r": @5.0},
+        @{@"name": @"YTKACE.Preview.Bar2", @"color": [UIColor colorWithWhite:1.0 alpha:0.24],
+          @"x": @0.58, @"y": @0.90, @"w": @150.0, @"h": @8.0, @"r": @4.0}
+    ];
+    for (NSDictionary *shape in shapes) {
+        CALayer *layer = [CALayer layer];
+        layer.name = shape[@"name"];
+        layer.backgroundColor = [shape[@"color"] CGColor];
+        layer.cornerRadius = [shape[@"r"] doubleValue];
+        [self.layer addSublayer:layer];
+    }
 
     _material = [[UIVisualEffectView alloc] initWithEffect:
         [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
@@ -107,13 +118,19 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.gradient.frame = self.bounds;
+    NSDictionary<NSString *, NSArray<NSNumber *> *> *geometry = @{
+        @"YTKACE.Preview.Sun": @[@0.70, @0.22, @86.0, @86.0],
+        @"YTKACE.Preview.Cool": @[@0.16, @0.72, @54.0, @54.0],
+        @"YTKACE.Preview.Hot": @[@0.88, @0.78, @38.0, @38.0],
+        @"YTKACE.Preview.Bar": @[@0.10, @0.12, @118.0, @10.0],
+        @"YTKACE.Preview.Bar2": @[@0.58, @0.90, @150.0, @8.0]
+    };
     for (CALayer *layer in self.layer.sublayers) {
-        if ([layer.name isEqualToString:@"YTKACE.Preview.Warm"]) {
-            layer.frame = CGRectMake(CGRectGetWidth(self.bounds) * 0.42,
-                                     CGRectGetHeight(self.bounds) * 0.50, 140.0, 140.0);
-        } else if ([layer.name isEqualToString:@"YTKACE.Preview.Cool"]) {
-            layer.frame = CGRectMake(-40.0, -30.0, 110.0, 110.0);
-        }
+        NSArray<NSNumber *> *spec = geometry[layer.name];
+        if (spec == nil) continue;
+        const CGFloat x = CGRectGetWidth(self.bounds) * spec[0].doubleValue;
+        const CGFloat y = CGRectGetHeight(self.bounds) * spec[1].doubleValue;
+        layer.frame = CGRectMake(round(x), round(y), spec[2].doubleValue, spec[3].doubleValue);
     }
     // A sheet-shaped panel, not a capsule: this is the same panel glass that
     // Clear, Custom, toasts and Share paint, so the preview stops looking like
