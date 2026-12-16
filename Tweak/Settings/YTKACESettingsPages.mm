@@ -152,15 +152,12 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
     // Custom is built from the integrated Clear glass, so the preview uses the
     // exact effect the Custom style paints (Clear plus the slider's tint)
     // instead of a separate approximation.
-    // The same two layers the real panels use: the system material below and
-    // the integrated Clear glass above it (plus the Custom tint at this
-    // slider value). Nothing is approximated here.
-    self.material.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
-    // Custom is Clear plus the slider tint, and Clear always keeps the
-    // material, so the preview keeps it at full strength whatever style is
-    // selected in the list.
-    self.material.alpha = 1.0;
-    self.material.hidden = NO;
+    // The bar follows the slider with our integrated glass, like the player
+    // buttons: just the UIGlassEffect, no material behind it. The material
+    // turned the preview into a flat blur; without it the shapes behind show
+    // through the glass and it reads as liquid.
+    self.material.alpha = 0.0;
+    self.material.hidden = YES;
     self.glass.effect = YTKACEGlassEffectForStyle(3);
     [self setNeedsLayout];
 }

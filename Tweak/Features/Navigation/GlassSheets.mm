@@ -17,6 +17,8 @@ static IMP OriginalSheetAppear;
 static IMP OriginalContextualAppear;
 static IMP OriginalSheetWillAppear;
 static IMP OriginalActivityWillAppear;
+static IMP OriginalActivityDidAppear;
+static IMP OriginalActivityLayout;
 static IMP OriginalModalShow;
 static IMP OriginalModalReposition;
 static IMP OriginalContextualWillAppear;
@@ -964,6 +966,23 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
             }
         }
         if (target == nil) target = root;
+        // In fullscreen the share sheet is presented from the player, and the
+        // presented view can be the whole window while the real sheet is a
+        // smaller child. Glass the sheet itself, not the window behind it.
+        UIWindow *sheetWindow = root.window ?: target.window;
+        if (sheetWindow != nil && target != nil) {
+            const CGFloat windowHeight = CGRectGetHeight(sheetWindow.bounds);
+            const CGFloat windowWidth = CGRectGetWidth(sheetWindow.bounds);
+            const BOOL targetIsWindow = CGRectGetHeight(target.bounds) >= windowHeight * 0.96 &&
+                CGRectGetWidth(target.bounds) >= windowWidth * 0.96;
+            UIView *candidate = controller.view;
+            if (targetIsWindow && candidate != nil && candidate != target &&
+                !CGRectIsEmpty(candidate.bounds) &&
+                CGRectGetHeight(candidate.bounds) < windowHeight * 0.95 &&
+                CGRectGetWidth(candidate.bounds) > windowWidth * 0.5) {
+                target = candidate;
+            }
+        }
         if (target != root && target.layer.cornerRadius < 8.0) {
             target.layer.cornerRadius = 28.0;
             target.layer.cornerCurve = kCACornerCurveContinuous;
@@ -1268,6 +1287,29 @@ static void YTKACESheetWillAppear(UIViewController *receiver, SEL selector, BOOL
     YTKACEApplySheetGlass(receiver);
 }
 
+// Fullscreen presents the share sheet from the player, and the hierarchy is
+// only final after the presentation animation; re-skin on layout and once it
+// has appeared so the sheet opened from fullscreen gets the same glass.
+static void YTKACEActivityDidAppear(UIViewController *receiver, SEL selector, BOOL animated) {
+    if (OriginalActivityDidAppear != NULL) {
+        ((void (*)(id, SEL, BOOL))OriginalActivityDidAppear)(receiver, selector, animated);
+    }
+    if (!YTKACESheetGlassEnabled()) return;
+    YTKACEApplySheetGlass(receiver);
+}
+
+static void YTKACEActivityLayout(UIViewController *receiver, SEL selector) {
+    if (OriginalActivityLayout != NULL) {
+        ((void (*)(id, SEL))OriginalActivityLayout)(receiver, selector);
+    }
+    if (!YTKACESheetGlassEnabled()) return;
+    __weak UIViewController *weakController = receiver;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *controller = weakController;
+        if (controller != nil && controller.isViewLoaded) YTKACEApplySheetGlass(controller);
+    });
+}
+
 static void YTKACEActivityWillAppear(UIViewController *receiver, SEL selector, BOOL animated) {
     if (OriginalActivityWillAppear != NULL) {
         ((void (*)(id, SEL, BOOL))OriginalActivityWillAppear)(receiver, selector, animated);
@@ -1394,6 +1436,10 @@ __attribute__((constructor)) static void YTKACEInstallGlassSheets(void) {
     if (!YTKACELiquidGlassAvailable()) return;
     YTKACEInstallInstanceHook(@"UIActivityViewController", @"viewWillAppear:",
                               (IMP)YTKACEActivityWillAppear, &OriginalActivityWillAppear);
+    YTKACEInstallInstanceHook(@"UIActivityViewController", @"viewDidAppear:",
+                              (IMP)YTKACEActivityDidAppear, &OriginalActivityDidAppear);
+    YTKACEInstallInstanceHook(@"UIActivityViewController", @"viewDidLayoutSubviews",
+                              (IMP)YTKACEActivityLayout, &OriginalActivityLayout);
     YTKACEInstallInstanceHook(@"YTBottomSheetController", @"viewWillLayoutSubviews",
                               (IMP)YTKACESheetLayout, &OriginalSheetLayout);
     YTKACEInstallInstanceHook(@"YTBottomSheetController", @"viewDidAppear:",
