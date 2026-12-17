@@ -736,6 +736,126 @@ static void YTKACEClearBarFills(UIView *view, UIView *sheet, UIView *glass, NSIn
     }
 }
 
+// Share sheets are the one surface where the system hierarchy changes with the
+// presentation context (a bottom card from the watch page, a full-height page
+// from fullscreen/landscape). These helpers make the share path independent of
+// that: clear every large fill/backdrop that can sit above the glass, and keep
+// a compact hierarchy trace in the debug log so an unexpected system view can
+// be identified from the device.
+static BOOL YTKACEIsProtectedContent(UIView *view) {
+    return [view isKindOfClass:UILabel.class] || [view isKindOfClass:UIImageView.class] ||
+        [view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class] ||
+        [view isKindOfClass:UISearchBar.class] || [view isKindOfClass:UISwitch.class] ||
+        [view isKindOfClass:UIControl.class];
+}
+
+static NSString *YTKACEViewColorSummary(UIView *view) {
+    CGFloat red = 0.0, green = 0.0, blue = 0.0, alpha = 0.0;
+    if ([view.backgroundColor getRed:&red green:&green blue:&blue alpha:&alpha]) {
+        return [NSString stringWithFormat:@"(%.2f,%.2f,%.2f,%.2f)", red, green, blue, alpha];
+    }
+    return view.backgroundColor != nil ? NSStringFromClass(view.backgroundColor.class) : @"nil";
+}
+
+static void YTKACEDumpViewTree(UIView *view, NSInteger depth, NSInteger maxDepth,
+                               NSInteger *count, NSString *tag) {
+    if (view == nil || depth > maxDepth || count == NULL || *count >= 70) return;
+    (*count)++;
+    NSMutableString *pad = [NSMutableString string];
+    for (NSInteger i = 0; i < depth; i++) [pad appendString:@"."];
+    NSString *effectName = @"";
+    if ([view isKindOfClass:UIVisualEffectView.class]) {
+        UIVisualEffect *effect = ((UIVisualEffectView *)view).effect;
+        effectName = [NSString stringWithFormat:@" eff=%@", effect != nil ? NSStringFromClass(effect.class) : @"nil"];
+    }
+    NSString *line = [NSString stringWithFormat:@"%@%@ cls=%@ b=%.0fx%.0f bg=%@ lbg=%d r=%.0f hid=%d a=%.2f%@",
+        tag ?: @"", pad, NSStringFromClass(view.class),
+        CGRectGetWidth(view.bounds), CGRectGetHeight(view.bounds),
+        YTKACEViewColorSummary(view), view.layer.backgroundColor != NULL ? 1 : 0,
+        view.layer.cornerRadius, view.hidden ? 1 : 0, view.alpha, effectName];
+    YTKACEDebugLog(@"fsbar", @"%@", line);
+    for (UIView *subview in view.subviews) {
+        YTKACEDumpViewTree(subview, depth + 1, maxDepth, count, tag);
+    }
+}
+
+static void YTKACEDumpShareHierarchy(UIView *root, NSString *tag) {
+    static __weak UIView *lastRoot;
+    static CFTimeInterval lastTime;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (root == lastRoot && now - lastTime < 2.0) return;
+    lastRoot = root;
+    lastTime = now;
+    NSInteger count = 0;
+    YTKACEDumpViewTree(root, 0, 7, &count, tag);
+}
+
+// Clears every large fill or visual effect that could hide the share glass:
+// system backdrops with unexpected class names, full-screen wrappers, page
+// backgrounds. Small controls, labels, images, text fields and the dimming
+// view keep their own look.
+static void YTKACEShareClearOpaqueFills(UIView *view, UIView *sheet, UIView *glass, NSInteger depth) {
+    if (view == nil || depth > 14) return;
+    const CGFloat sheetWidth = MAX(1.0, CGRectGetWidth(sheet.bounds));
+    const CGFloat sheetHeight = MAX(1.0, CGRectGetHeight(sheet.bounds));
+    for (UIView *subview in view.subviews) {
+        if (subview == glass || subview.tag == 0x59544B || subview.tag == 0x594D4154) continue;
+        if (YTKACEIsDimmingView(subview)) continue;
+        if (!YTKACEIsProtectedContent(subview)) {
+            const CGFloat width = CGRectGetWidth(subview.bounds);
+            const CGFloat height = CGRectGetHeight(subview.bounds);
+            const BOOL wide = width >= sheetWidth * 0.45 && height >= sheetHeight * 0.08 &&
+                width * height >= sheetWidth * sheetHeight * 0.05;
+            const BOOL tall = height >= sheetHeight * 0.55 && width >= sheetWidth * 0.25;
+            if (wide || tall) {
+                BOOL effectView = [subview isKindOfClass:UIVisualEffectView.class];
+                BOOL hasFill = YTKACEColorIsSolid(subview.backgroundColor) ||
+                    subview.layer.backgroundColor != NULL;
+                BOOL hasEffect = effectView && ((UIVisualEffectView *)subview).effect != nil;
+                if (hasFill || hasEffect) {
+                    if (effectView) ((UIVisualEffectView *)subview).effect = nil;
+                    id node = nil;
+                    @try { node = [subview valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+                    if ([node respondsToSelector:@selector(setBackgroundColor:)]) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(node, @selector(setBackgroundColor:), UIColor.clearColor);
+                        YTKACEClearFill(subview);
+                    } else {
+                        YTKACEClearFill(subview);
+                    }
+                }
+            }
+        }
+        YTKACEShareClearOpaqueFills(subview, sheet, glass, depth + 1);
+    }
+}
+
+// The presentation container can hold a system platter or backdrop as a
+// sibling of the presented view. Clear those big siblings too (never hiding a
+// view), leaving the dimming view and the sheet itself untouched.
+static void YTKACEShareClearContainer(UIView *container, UIView *sheet, UIView *glass) {
+    if (container == nil) return;
+    const CGFloat containerWidth = MAX(1.0, CGRectGetWidth(container.bounds));
+    const CGFloat containerHeight = MAX(1.0, CGRectGetHeight(container.bounds));
+    for (UIView *subview in container.subviews) {
+        if (subview == sheet || subview == glass) continue;
+        if (YTKACEIsDimmingView(subview)) continue;
+        BOOL containsSheet = NO;
+        for (UIView *current = sheet; current != nil; current = current.superview) {
+            if (current == subview) { containsSheet = YES; break; }
+        }
+        if (containsSheet) continue;
+        const CGFloat width = CGRectGetWidth(subview.bounds);
+        const CGFloat height = CGRectGetHeight(subview.bounds);
+        if (width >= containerWidth * 0.45 && height >= containerHeight * 0.15) {
+            if ([subview isKindOfClass:UIVisualEffectView.class]) {
+                ((UIVisualEffectView *)subview).effect = nil;
+            }
+            YTKACEClearFill(subview);
+            YTKACEShareClearOpaqueFills(subview, sheet, glass, 0);
+        }
+    }
+}
+
 static void YTKACEFitNativeSheet(UIViewController *sheet) {
     YTKACENarrowNativeSheet(sheet);
     SEL dimmingGetter = NSSelectorFromString(@"dimmingView");
@@ -1000,6 +1120,16 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         // the share rows, so hiding it made the sheet look like an empty card.
         BOOL systemGlass = YTKACEPlayerGlassStyle() == 0 &&
             (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
+        YTKACEDebugLog(@"fsbar", @"activity style=%ld vc=%@ pres=%@ style=%ld presented=%@ %.0fx%.0f target=%@ %.0fx%.0f container=%@ win=%.0fx%.0f",
+                       (long)YTKACEPlayerGlassStyle(), NSStringFromClass(controller.class),
+                       NSStringFromClass(controller.presentationController.class),
+                       (long)controller.modalPresentationStyle,
+                       presented != nil ? NSStringFromClass(presented.class) : @"nil",
+                       CGRectGetWidth(presented.bounds), CGRectGetHeight(presented.bounds),
+                       target != nil ? NSStringFromClass(target.class) : @"nil",
+                       CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds),
+                       container != nil ? NSStringFromClass(container.class) : @"nil",
+                       CGRectGetWidth(sheetWindow.bounds), CGRectGetHeight(sheetWindow.bounds));
         if (!systemGlass) {
             YTKACEApplyPanelGlass(target, 28.0);
             UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
@@ -1009,6 +1139,8 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
             YTKACEStripSystemBackdrops(target, target, glass, 0);
             YTKACEStripSystemBackdrops(container, target, target, 0);
+            YTKACEShareClearOpaqueFills(target, target, glass, 0);
+            YTKACEShareClearContainer(container, target, glass);
             // From fullscreen the sheet comes up as a full-height page and the
             // opaque system card can live in the presented view above the one
             // we picked. Glass that view too and clear its fills, so the sheet
@@ -1028,17 +1160,22 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
                     YTKACEClearFullPanelFills(presented, presented, outerGlass, 0);
                     YTKACEClearSheetBackgrounds(presented, presented, outerGlass, 0);
                     YTKACEClearBarFills(presented, presented, outerGlass, 0);
+                    YTKACEShareClearOpaqueFills(presented, presented, outerGlass, 0);
+                    YTKACEShareClearContainer(container, presented, outerGlass);
                 }
             }
         } else {
             YTKACEClearSheetBackgrounds(target, target, nil, 0);
             YTKACEClearFullPanelFills(target, target, nil, 0);
             YTKACEClearSheetRowFills(target, target, nil, 0);
+            YTKACEShareClearOpaqueFills(target, target, nil, 0);
         }
         YTKACEAttachPressToControls(target, 0);
         YTKACEDebugLog(@"fsbar", @"activity %@ glass on %@ %.0fx%.0f", systemGlass ? @"system" : @"ytkace",
                        NSStringFromClass(target.class),
                        CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
+        YTKACEDumpShareHierarchy(target, @"share");
+        if (container != nil) YTKACEDumpShareHierarchy(container, @"sharec");
         return;
     }
     // Save to playlist keeps YouTube's own rows and window (no rebuild, no page
@@ -1076,6 +1213,12 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     }
     if (sheet == nil || CGRectIsEmpty(sheet.bounds)) return;
     YTKACEApplyPanelGlass(sheet, 24.0);
+    {
+        UIVisualEffectView *sheetGlass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
+        YTKACEShareClearOpaqueFills(sheet, sheet, sheetGlass, 0);
+        UIView *sheetContainer = controller.presentationController.containerView;
+        if (sheetContainer != nil) YTKACEShareClearContainer(sheetContainer, sheet, sheetGlass);
+    }
     // The playlist rows paint their own fills over the glass; on the Save sheet
     // those are the section behind the playlist cells and "New playlist".
     if (YTKACEIsPlaylistSheet(controller)) {
@@ -1102,6 +1245,98 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
     }
 }
 
+
+// YouTube's own share sheet can be presented by different controllers
+// depending on where it was opened from (the watch page, fullscreen, a
+// channel...). Find its sheet panel from the controller tree and give it the
+// same glass the activity share sheet gets, clearing the system fills in the
+// way. Native sheets already go through YTKACEApplyStyleToNativeSheet.
+static void YTKACESkinShareController(UIViewController *controller) {
+    if (!YTKACESheetGlassEnabled() || controller == nil || !controller.isViewLoaded) return;
+    if (controller.presentationController == nil || controller.isBeingDismissed) return;
+    if (YTKACEIsNativeSheet(controller)) return;
+    NSString *controllerName = NSStringFromClass(controller.class);
+    if ([controllerName hasPrefix:@"YTKACE"]) return;
+    Class activityClass = NSClassFromString(@"UIActivityViewController");
+    if (activityClass != Nil && [controller isKindOfClass:activityClass]) {
+        YTKACEApplySheetGlass(controller);
+        return;
+    }
+    UIView *root = controller.presentationController.presentedView;
+    if (root == nil || CGRectIsEmpty(root.bounds)) root = controller.view;
+    if (root == nil || CGRectIsEmpty(root.bounds) || root.window == nil) return;
+    UIView *target = YTKACEFindViewOfClass(root, @"YTDraggableView");
+    if (target == nil) target = YTKACEFindViewOfClass(root, @"YTContextualWrapView");
+    if (target == nil) {
+        // Pick the largest sheet-like panel below the window that isn't the
+        // dimming view, preferring classes YouTube names as sheet/share views.
+        UIWindow *window = root.window;
+        const CGFloat windowWidth = MAX(1.0, CGRectGetWidth(window.bounds));
+        const CGFloat windowHeight = MAX(1.0, CGRectGetHeight(window.bounds));
+        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+        CGFloat bestScore = 0.0;
+        NSUInteger visited = 0;
+        while (queue.count != 0 && visited < 500) {
+            UIView *view = queue.firstObject;
+            [queue removeObjectAtIndex:0];
+            visited++;
+            if (view != root) {
+                if (!YTKACEIsDimmingView(view) && view.alpha > 0.05 && !view.hidden) {
+                    const CGFloat width = CGRectGetWidth(view.bounds);
+                    const CGFloat height = CGRectGetHeight(view.bounds);
+                    const CGFloat ratio = (width * height) / (windowWidth * windowHeight);
+                    NSString *name = NSStringFromClass(view.class).lowercaseString;
+                    const BOOL sheetLike = [name containsString:@"share"] || [name containsString:@"sheet"] ||
+                        [name containsString:@"panel"] || [name containsString:@"card"] ||
+                        view.layer.cornerRadius >= 8.0;
+                    if (sheetLike && width >= windowWidth * 0.5 && height >= windowHeight * 0.15 &&
+                        ratio <= 0.999) {
+                        CGFloat score = width * height;
+                        if ([name containsString:@"share"]) score *= 1.8;
+                        else if ([name containsString:@"sheet"] || [name containsString:@"panel"]) score *= 1.3;
+                        if (score > bestScore) { bestScore = score; target = view; }
+                    }
+                }
+            }
+            if (queue.count < 400) [queue addObjectsFromArray:view.subviews];
+        }
+    }
+    if (target == nil) target = root;
+    UIView *container = controller.presentationController.containerView;
+    YTKACECaptureSystemSheetGlass(controller);
+    BOOL systemGlass = YTKACEPlayerGlassStyle() == 0 &&
+        (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
+    if (!systemGlass) {
+        YTKACEApplyPanelGlass(target, 24.0);
+        UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
+        if (glass != nil) {
+            YTKACEShareClearOpaqueFills(target, target, glass, 0);
+            YTKACEShareClearContainer(container, target, glass);
+        }
+    } else {
+        YTKACEClearSheetBackgrounds(target, target, nil, 0);
+        YTKACEClearFullPanelFills(target, target, nil, 0);
+        YTKACEClearSheetRowFills(target, target, nil, 0);
+        YTKACEShareClearOpaqueFills(target, target, nil, 0);
+    }
+    YTKACEAttachPressToControls(target, 0);
+    YTKACEDebugLog(@"fsbar", @"share skin %@ glass on %@ %.0fx%.0f system=%d",
+                   controllerName, NSStringFromClass(target.class),
+                   CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds), systemGlass);
+    YTKACEDumpShareHierarchy(target, @"sharey");
+}
+
+static void YTKACESkinShareControllerLater(UIViewController *controller) {
+    __weak UIViewController *weakController = controller;
+    for (NSNumber *delay in @[@0.05, @0.2, @0.5, @1.0, @1.8, @3.0, @4.5]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            UIViewController *strong = weakController;
+            if (strong == nil || strong.view.window == nil) return;
+            YTKACESkinShareController(strong);
+        });
+    }
+}
 
 static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     UIVisualEffectView *glass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
@@ -3008,6 +3243,15 @@ static BOOL YTKACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
 static void YTKACEPresentController(UIViewController *receiver, SEL selector, UIViewController *controller,
                                     BOOL animated, id completion) {
     if (![NSStringFromClass(controller.class) hasPrefix:@"_UI"]) YTKACEPresentCount++;
+    NSString *presentedName = NSStringFromClass(controller.class);
+    BOOL shareish = [presentedName rangeOfString:@"share" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+        [presentedName rangeOfString:@"activity" options:NSCaseInsensitiveSearch].location != NSNotFound;
+    YTKACEDebugLog(@"fsbar", @"present %@ style=%ld from %@ share=%d win=%.0fx%.0f",
+                   presentedName, (long)controller.modalPresentationStyle,
+                   NSStringFromClass(receiver.class), shareish,
+                   CGRectGetWidth(controller.view.window.bounds),
+                   CGRectGetHeight(controller.view.window.bounds));
+    if (shareish && YTKACESheetGlassEnabled()) YTKACESkinShareControllerLater(controller);
 
     static Class contextual, bottomSheet, popover;
     if (contextual == Nil) contextual = NSClassFromString(@"YTContextualSheetViewController");
