@@ -235,6 +235,7 @@ static BOOL YTKACEHasSystemGlass(UIView *root) {
         [queue removeObjectAtIndex:0];
         visited++;
         if (YTKACEIsDimmingView(view)) continue;
+        if (view.tag == 0x59474C53 || view.tag == 0x594D4154 || view.tag == 0x59544B) continue;
         NSString *name = NSStringFromClass(view.class);
         if ([view isKindOfClass:UIVisualEffectView.class]) {
             UIVisualEffect *effect = ((UIVisualEffectView *)view).effect;
@@ -278,7 +279,7 @@ static BOOL YTKACEIsLargeBackdrop(UIView *view, UIView *reference) {
 static void YTKACEStripSystemBackdrops(UIView *root, UIView *reference, UIView *keep, NSInteger depth) {
     if (root == nil || depth > 6) return;
     for (UIView *subview in root.subviews) {
-        if (subview == keep) continue;
+        if (subview == keep || subview.tag == 0x59474C53 || subview.tag == 0x594D4154) continue;
         if (YTKACEIsLargeBackdrop(subview, reference)) {
             if ([subview isKindOfClass:UIVisualEffectView.class]) {
                 ((UIVisualEffectView *)subview).effect = nil;
@@ -321,7 +322,8 @@ static void YTKACEClearELMBackground(UIView *view, UIView *sheet, NSInteger dept
 static void YTKACEClearSheetBackgrounds(UIView *view, UIView *sheet, UIView *glass, NSInteger depth) {
     if (depth > 10) return;
     for (UIView *subview in view.subviews) {
-        if (subview == glass || subview.tag == 0x59544B) continue;
+        if (subview == glass || subview.tag == 0x59544B || subview.tag == 0x59474C53 ||
+            subview.tag == 0x594D4154) continue;
         if (YTKACEIsELMRoot(subview)) {
             YTKACEClearELMBackground(subview, sheet, 0);
             continue;
@@ -345,7 +347,8 @@ static void YTKACEClearFullPanelFills(UIView *view, UIView *sheet, UIView *glass
     const CGFloat sheetWidth = MAX(1.0, CGRectGetWidth(sheet.bounds));
     const CGFloat sheetHeight = MAX(1.0, CGRectGetHeight(sheet.bounds));
     for (UIView *subview in view.subviews) {
-        if (subview == glass || subview.tag == 0x59544B) continue;
+        if (subview == glass || subview.tag == 0x59544B || subview.tag == 0x59474C53 ||
+            subview.tag == 0x594D4154) continue;
         if (![subview isKindOfClass:UIControl.class]) {
             const CGFloat width = CGRectGetWidth(subview.bounds);
             const CGFloat height = CGRectGetHeight(subview.bounds);
@@ -759,7 +762,7 @@ static NSString *YTKACEViewColorSummary(UIView *view) {
 
 static void YTKACEDumpViewTree(UIView *view, NSInteger depth, NSInteger maxDepth,
                                NSInteger *count, NSString *tag) {
-    if (view == nil || depth > maxDepth || count == NULL || *count >= 70) return;
+    if (view == nil || depth > maxDepth || count == NULL || *count >= 140) return;
     (*count)++;
     NSMutableString *pad = [NSMutableString string];
     for (NSInteger i = 0; i < depth; i++) [pad appendString:@"."];
@@ -780,7 +783,7 @@ static void YTKACEDumpViewTree(UIView *view, NSInteger depth, NSInteger maxDepth
 }
 
 static void YTKACEDumpShareHierarchy(UIView *root, NSString *tag, NSInteger *count) {
-    YTKACEDumpViewTree(root, 0, 6, count, tag);
+    YTKACEDumpViewTree(root, 0, 9, count, tag);
 }
 
 // Always-on share diagnostics (not gated by the debug toggle): written to the
@@ -824,7 +827,8 @@ static void YTKACEShareClearOpaqueFills(UIView *view, UIView *sheet, UIView *gla
     const CGFloat sheetWidth = MAX(1.0, CGRectGetWidth(sheet.bounds));
     const CGFloat sheetHeight = MAX(1.0, CGRectGetHeight(sheet.bounds));
     for (UIView *subview in view.subviews) {
-        if (subview == glass || subview.tag == 0x59544B || subview.tag == 0x594D4154) continue;
+        if (subview == glass || subview.tag == 0x59544B || subview.tag == 0x594D4154 ||
+            subview.tag == 0x59474C53) continue;
         if (YTKACEIsDimmingView(subview)) continue;
         if (!YTKACEIsProtectedContent(subview)) {
             const CGFloat width = CGRectGetWidth(subview.bounds);
@@ -1132,6 +1136,9 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
     return NO;
 }
 
+static void YTKACERemovePanelGlass(UIView *sheet);
+static BOOL YTKACEIsSystemGlassPopover(UIViewController *controller, UIView *target);
+
 // iOS's own page sheets (Settings, Sleep Timer, Share) already have their
 // regular system glass. Frost keeps that exact look; Clear, Dark and Custom
 // paint their own effect underneath the content, which stays on top.
@@ -1143,6 +1150,10 @@ static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
     if (presented == nil || CGRectIsEmpty(presented.bounds)) presented = controller.view;
     if (presented == nil) return;
     UIView *container = controller.presentationController.containerView;
+    if (YTKACEIsSystemGlassPopover(controller, presented)) {
+        YTKACERemovePanelGlass(presented);
+        return;
+    }
     YTKACEApplyPanelGlass(presented, 28.0);
     UIVisualEffectView *glass = objc_getAssociatedObject(presented, YTKACESheetGlassAssociation);
     YTKACEStripSystemBackdrops(presented, presented, glass, 0);
@@ -1152,6 +1163,23 @@ static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
         if (container != nil) YTKACEShareClearContainer(container, presented, glass);
         YTKACERecordShareDiagnostic(controller, presented, container, @"native-share");
     }
+}
+
+// iOS 26 presents UIActivityViewController from the fullscreen player as a
+// popover (modalPresentationStyle 7); the hierarchy trace confirmed it:
+// _UIPopoverView -> UIVisualEffectView(UIGlassEffect) -> _UIPopoverGlassBackground
+// -> GlassPopoverView. The system already draws liquid glass there, so
+// stripping it and painting our own panel made the sheet dark and flat.
+static BOOL YTKACEIsSystemGlassPopover(UIViewController *controller, UIView *target) {
+    if (controller == nil) return NO;
+    if (controller.modalPresentationStyle == UIModalPresentationPopover) return YES;
+    UIPresentationController *presentation = controller.presentationController;
+    if (presentation != nil &&
+        [NSStringFromClass(presentation.class) rangeOfString:@"Popover"
+                                                       options:NSCaseInsensitiveSearch].location != NSNotFound) {
+        return YES;
+    }
+    return target != nil && [NSStringFromClass(target.class) containsString:@"Popover"];
 }
 
 static void YTKACEApplySheetGlass(UIViewController *controller) {
@@ -1211,6 +1239,17 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         target.layer.masksToBounds = YES;
         UIView *container = controller.presentationController.containerView;
         YTKACECaptureSystemSheetGlass(controller);
+        if (YTKACEIsSystemGlassPopover(controller, presented ?: target)) {
+            // Popover = Apple's own liquid glass popover. Keep it untouched.
+            YTKACERemovePanelGlass(target);
+            YTKACERemovePanelGlass(presented);
+            if (container != nil) YTKACERemovePanelGlass(container);
+            YTKACEDownloadLog(@"share", @"popover keeps system glass on %@ %.0fx%.0f",
+                              NSStringFromClass(target.class),
+                              CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
+            YTKACERecordShareDiagnostic(controller, target, container, @"activity-popover-system");
+            return;
+        }
         // Frost can reuse iOS's own sheet glass (the same one Settings and the
         // Sleep Timer use). Clear and Dark are explicit choices, so the sheet
         // must get that effect too instead of keeping the regular system glass.
@@ -1399,6 +1438,15 @@ static void YTKACESkinShareController(UIViewController *controller) {
     }
     if (target == nil) target = root;
     UIView *container = controller.presentationController.containerView;
+    if (YTKACEIsSystemGlassPopover(controller, target)) {
+        YTKACERemovePanelGlass(target);
+        if (container != nil) YTKACERemovePanelGlass(container);
+        YTKACEDownloadLog(@"share", @"share skin %@ popover keeps system glass on %@ %.0fx%.0f",
+                          controllerName, NSStringFromClass(target.class),
+                          CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
+        YTKACERecordShareDiagnostic(controller, target, container, @"generic-popover-system");
+        return;
+    }
     YTKACECaptureSystemSheetGlass(controller);
     BOOL systemGlass = YTKACEPlayerGlassStyle() == 0 &&
         (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
@@ -1438,6 +1486,9 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
     UIVisualEffectView *glass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
     if (glass == nil) {
         glass = [[UIVisualEffectView alloc] initWithEffect:YTKACEGlassEffect()];
+        // Marks our glass so the system-glass detection never mistakes it for
+        // iOS's own popover/sheet glass.
+        glass.tag = 0x59474C53;
         glass.userInteractionEnabled = NO;
         glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
@@ -1500,6 +1551,22 @@ static void YTKACEApplyPanelGlass(UIView *sheet, CGFloat fallbackRadius) {
         sheet.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
         sheet.layer.backgroundColor = NULL;
     }
+}
+
+// A share sheet presented as an iOS 26 popover already carries the system's
+// own liquid glass (UIGlassEffect + GlassPopoverView). Painting ours on top and
+// stripping the system effect left it flat and opaque, so drop ours and keep
+// iOS's glass intact.
+static void YTKACERemovePanelGlass(UIView *sheet) {
+    if (sheet == nil) return;
+    UIVisualEffectView *glass = objc_getAssociatedObject(sheet, YTKACESheetGlassAssociation);
+    if (glass != nil) {
+        [glass removeFromSuperview];
+        objc_setAssociatedObject(sheet, YTKACESheetGlassAssociation, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [[sheet viewWithTag:0x594D4154] removeFromSuperview];
+    [[sheet viewWithTag:0x59544B] removeFromSuperview];
 }
 
 // Every button in one of our sheets or popups gets the same tiny held-down
