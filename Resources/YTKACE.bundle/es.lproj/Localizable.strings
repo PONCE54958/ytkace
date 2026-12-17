@@ -91,6 +91,8 @@
 "Download Button" = "Botón de descarga";
 "Download Button Position" = "Posición del botón de descarga";
 "Download Log" = "Registro de descargas";
+"Diagnostic Log" = "Registro de diagnóstico";
+"Copy the log to report a problem" = "Copia el registro para reportar un problema";
 "Download, PiP, loop, speed and progress controls" = "Descarga, PiP, bucle, velocidad y progreso";
 "Downloads" = "Descargas";
 "Downloads & Library" = "Descargas y biblioteca";

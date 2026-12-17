@@ -773,21 +773,46 @@ static void YTKACEDumpViewTree(UIView *view, NSInteger depth, NSInteger maxDepth
         CGRectGetWidth(view.bounds), CGRectGetHeight(view.bounds),
         YTKACEViewColorSummary(view), view.layer.backgroundColor != NULL ? 1 : 0,
         view.layer.cornerRadius, view.hidden ? 1 : 0, view.alpha, effectName];
-    YTKACEDebugLog(@"fsbar", @"%@", line);
+    YTKACEDownloadLog(@"share", @"%@", line);
     for (UIView *subview in view.subviews) {
         YTKACEDumpViewTree(subview, depth + 1, maxDepth, count, tag);
     }
 }
 
-static void YTKACEDumpShareHierarchy(UIView *root, NSString *tag) {
-    static __weak UIView *lastRoot;
-    static CFTimeInterval lastTime;
+static void YTKACEDumpShareHierarchy(UIView *root, NSString *tag, NSInteger *count) {
+    YTKACEDumpViewTree(root, 0, 6, count, tag);
+}
+
+// Always-on share diagnostics (not gated by the debug toggle): written to the
+// regular diagnostic log so the device hierarchy can be read from Settings.
+static void YTKACERecordShareDiagnostic(UIViewController *controller, UIView *target,
+                                        UIView *container, NSString *tag) {
+    if (controller == nil && target == nil) return;
+    static __weak UIViewController *lastController;
+    static CFTimeInterval lastRecord;
     CFTimeInterval now = CACurrentMediaTime();
-    if (root == lastRoot && now - lastTime < 2.0) return;
-    lastRoot = root;
-    lastTime = now;
+    if (controller == lastController && now - lastRecord < 1.5) return;
+    lastController = controller;
+    lastRecord = now;
+    UIWindow *window = target.window ?: controller.view.window;
+    UIPresentationController *presentation = controller.presentationController;
+    UIView *presented = presentation.presentedView;
+    YTKACEDownloadLog(@"share", @"[%@] vc=%@ style=%ld modal=%ld pres=%@ presented=%@ %.0fx%.0f target=%@ %.0fx%.0f container=%@ %.0fx%.0f win=%.0fx%.0f port=%d",
+        tag ?: @"", NSStringFromClass(controller.class),
+        (long)YTKACEPlayerGlassStyle(), (long)controller.modalPresentationStyle,
+        presentation != nil ? NSStringFromClass(presentation.class) : @"nil",
+        presented != nil ? NSStringFromClass(presented.class) : @"nil",
+        CGRectGetWidth(presented.bounds), CGRectGetHeight(presented.bounds),
+        target != nil ? NSStringFromClass(target.class) : @"nil",
+        CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds),
+        container != nil ? NSStringFromClass(container.class) : @"nil",
+        CGRectGetWidth(container.bounds), CGRectGetHeight(container.bounds),
+        CGRectGetWidth(window.bounds), CGRectGetHeight(window.bounds),
+        CGRectGetHeight(window.bounds) >= CGRectGetWidth(window.bounds) ? 1 : 0);
     NSInteger count = 0;
-    YTKACEDumpViewTree(root, 0, 7, &count, tag);
+    if (target != nil) YTKACEDumpShareHierarchy(target, @"shareT", &count);
+    if (container != nil && container != target) YTKACEDumpShareHierarchy(container, @"shareC", &count);
+    if (presented != nil && presented != target) YTKACEDumpShareHierarchy(presented, @"shareP", &count);
 }
 
 // Clears every large fill or visual effect that could hide the share glass:
@@ -965,11 +990,81 @@ static CGFloat YTKACENativeSheetHeight(UIViewController *sheet) {
     return height > 1.0 ? height : 300.0;
 }
 
+// The share sheet is opened from the watch page (portrait) and from the
+// fullscreen player (usually landscape). In landscape MakeNativeSheet kept
+// YouTube's own bottom sheet, which is a full-height opaque panel from
+// fullscreen, while the portrait share sheet was a proper native glass sheet.
+// Recognise the share sheet so it gets the same native glass in every
+// orientation and presentation context.
+static BOOL YTKACETextLooksLikeShareSheet(NSString *text) {
+    if (text.length == 0) return NO;
+    NSString *lower = text.lowercaseString;
+    for (NSString *needle in @[@"copy link", @"copiar enlace", @"share video", @"compartir vídeo",
+                               @"compartir video", @"share sheet", @"compartir enlace",
+                               @"send link", @"enviar enlace"]) {
+        if ([lower containsString:needle]) return YES;
+    }
+    return NO;
+}
+
+static const void *YTKACEShareSheetFlagAssociation = &YTKACEShareSheetFlagAssociation;
+
+static BOOL YTKACEControllerIsShareSheet(UIViewController *controller) {
+    if (controller == nil) return NO;
+    NSNumber *cached = objc_getAssociatedObject(controller, YTKACEShareSheetFlagAssociation);
+    if (cached != nil) return cached.boolValue;
+    if (!controller.isViewLoaded) return NO;
+    NSString *name = NSStringFromClass(controller.class).lowercaseString;
+    BOOL result = [name containsString:@"share"] || [name containsString:@"activity"];
+    if (!result) {
+        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:controller.view];
+        NSUInteger visited = 0;
+        while (queue.count != 0 && visited < 600) {
+            UIView *view = queue.firstObject;
+            [queue removeObjectAtIndex:0];
+            visited++;
+            if (YTKACETextLooksLikeShareSheet(view.accessibilityLabel) ||
+                YTKACETextLooksLikeShareSheet(view.accessibilityIdentifier)) { result = YES; break; }
+            NSString *viewName = NSStringFromClass(view.class).lowercaseString;
+            if ([viewName containsString:@"share"]) { result = YES; break; }
+            if ([view isKindOfClass:UILabel.class]) {
+                UILabel *label = (UILabel *)view;
+                if (YTKACETextLooksLikeShareSheet(label.text) ||
+                    YTKACETextLooksLikeShareSheet(label.attributedText.string)) { result = YES; break; }
+            } else if ([view isKindOfClass:UIButton.class]) {
+                UIButton *button = (UIButton *)view;
+                if (YTKACETextLooksLikeShareSheet(button.currentTitle) ||
+                    YTKACETextLooksLikeShareSheet(button.titleLabel.text)) { result = YES; break; }
+            } else if ([viewName isEqualToString:@"_asdisplayview"] || [viewName containsString:@"textnode"]) {
+                id node = nil;
+                @try { node = [view valueForKey:@"asyncdisplaykit_node"]; } @catch (__unused NSException *exception) {}
+                id text = nil;
+                if (node != nil) {
+                    @try { text = [node valueForKey:@"attributedText"]; } @catch (__unused NSException *exception) {}
+                }
+                if ([text isKindOfClass:NSAttributedString.class] &&
+                    YTKACETextLooksLikeShareSheet(((NSAttributedString *)text).string)) { result = YES; break; }
+                if ([text isKindOfClass:NSString.class] && YTKACETextLooksLikeShareSheet(text)) { result = YES; break; }
+            }
+            if (visited < 500) [queue addObjectsFromArray:view.subviews];
+        }
+    }
+    if (result) {
+        objc_setAssociatedObject(controller, YTKACEShareSheetFlagAssociation, @YES,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return result;
+}
+
 static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
     // iPhone landscape: iOS makes page sheets full height and they can't be swiped away; keep YouTube's.
+    // The share sheet is the exception: it already goes full height from the
+    // fullscreen player, and as a native sheet it gets the same glass as from
+    // the watch page instead of an opaque YouTube panel.
     CGRect screen = UIScreen.mainScreen.bounds;
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
-        CGRectGetWidth(screen) > CGRectGetHeight(screen)) return NO;
+        CGRectGetWidth(screen) > CGRectGetHeight(screen) &&
+        !YTKACEControllerIsShareSheet(sheet)) return NO;
     if (@available(iOS 16.0, *)) {
         [sheet loadViewIfNeeded];
         [sheet.view setNeedsLayout];
@@ -1052,6 +1147,11 @@ static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
     UIVisualEffectView *glass = objc_getAssociatedObject(presented, YTKACESheetGlassAssociation);
     YTKACEStripSystemBackdrops(presented, presented, glass, 0);
     if (container != nil) YTKACEStripSystemBackdrops(container, presented, presented, 0);
+    if (YTKACEControllerIsShareSheet(controller)) {
+        YTKACEShareClearOpaqueFills(presented, presented, glass, 0);
+        if (container != nil) YTKACEShareClearContainer(container, presented, glass);
+        YTKACERecordShareDiagnostic(controller, presented, container, @"native-share");
+    }
 }
 
 static void YTKACEApplySheetGlass(UIViewController *controller) {
@@ -1120,16 +1220,8 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         // the share rows, so hiding it made the sheet look like an empty card.
         BOOL systemGlass = YTKACEPlayerGlassStyle() == 0 &&
             (YTKACEHasSystemGlass(target) || YTKACEHasSystemGlass(container));
-        YTKACEDebugLog(@"fsbar", @"activity style=%ld vc=%@ pres=%@ style=%ld presented=%@ %.0fx%.0f target=%@ %.0fx%.0f container=%@ win=%.0fx%.0f",
-                       (long)YTKACEPlayerGlassStyle(), NSStringFromClass(controller.class),
-                       NSStringFromClass(controller.presentationController.class),
-                       (long)controller.modalPresentationStyle,
-                       presented != nil ? NSStringFromClass(presented.class) : @"nil",
-                       CGRectGetWidth(presented.bounds), CGRectGetHeight(presented.bounds),
-                       target != nil ? NSStringFromClass(target.class) : @"nil",
-                       CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds),
-                       container != nil ? NSStringFromClass(container.class) : @"nil",
-                       CGRectGetWidth(sheetWindow.bounds), CGRectGetHeight(sheetWindow.bounds));
+        YTKACERecordShareDiagnostic(controller, target, container,
+                                    systemGlass ? @"activity-system" : @"activity-glass");
         if (!systemGlass) {
             YTKACEApplyPanelGlass(target, 28.0);
             UIVisualEffectView *glass = objc_getAssociatedObject(target, YTKACESheetGlassAssociation);
@@ -1171,11 +1263,12 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
             YTKACEShareClearOpaqueFills(target, target, nil, 0);
         }
         YTKACEAttachPressToControls(target, 0);
-        YTKACEDebugLog(@"fsbar", @"activity %@ glass on %@ %.0fx%.0f", systemGlass ? @"system" : @"ytkace",
+        YTKACEDownloadLog(@"share", @"activity %@ glass applied on %@ %.0fx%.0f",
+                       systemGlass ? @"system" : @"ytkace",
                        NSStringFromClass(target.class),
                        CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
-        YTKACEDumpShareHierarchy(target, @"share");
-        if (container != nil) YTKACEDumpShareHierarchy(container, @"sharec");
+        YTKACERecordShareDiagnostic(controller, target, container,
+                                    systemGlass ? @"activity-system-after" : @"activity-glass-after");
         return;
     }
     // Save to playlist keeps YouTube's own rows and window (no rebuild, no page
@@ -1218,6 +1311,9 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         YTKACEShareClearOpaqueFills(sheet, sheet, sheetGlass, 0);
         UIView *sheetContainer = controller.presentationController.containerView;
         if (sheetContainer != nil) YTKACEShareClearContainer(sheetContainer, sheet, sheetGlass);
+        if (YTKACEControllerIsShareSheet(controller)) {
+            YTKACERecordShareDiagnostic(controller, sheet, sheetContainer, @"youtube-share-sheet");
+        }
     }
     // The playlist rows paint their own fills over the glass; on the Save sheet
     // those are the section behind the playlist cells and "New playlist".
@@ -1320,10 +1416,10 @@ static void YTKACESkinShareController(UIViewController *controller) {
         YTKACEShareClearOpaqueFills(target, target, nil, 0);
     }
     YTKACEAttachPressToControls(target, 0);
-    YTKACEDebugLog(@"fsbar", @"share skin %@ glass on %@ %.0fx%.0f system=%d",
+    YTKACEDownloadLog(@"share", @"share skin %@ glass on %@ %.0fx%.0f system=%d",
                    controllerName, NSStringFromClass(target.class),
                    CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds), systemGlass);
-    YTKACEDumpShareHierarchy(target, @"sharey");
+    YTKACERecordShareDiagnostic(controller, target, container, @"generic-share");
 }
 
 static void YTKACESkinShareControllerLater(UIViewController *controller) {
@@ -3246,12 +3342,28 @@ static void YTKACEPresentController(UIViewController *receiver, SEL selector, UI
     NSString *presentedName = NSStringFromClass(controller.class);
     BOOL shareish = [presentedName rangeOfString:@"share" options:NSCaseInsensitiveSearch].location != NSNotFound ||
         [presentedName rangeOfString:@"activity" options:NSCaseInsensitiveSearch].location != NSNotFound;
-    YTKACEDebugLog(@"fsbar", @"present %@ style=%ld from %@ share=%d win=%.0fx%.0f",
-                   presentedName, (long)controller.modalPresentationStyle,
-                   NSStringFromClass(receiver.class), shareish,
-                   CGRectGetWidth(controller.view.window.bounds),
-                   CGRectGetHeight(controller.view.window.bounds));
-    if (shareish && YTKACESheetGlassEnabled()) YTKACESkinShareControllerLater(controller);
+    if (YTKACESheetGlassEnabled() && shareish) {
+        Class activityClass = NSClassFromString(@"UIActivityViewController");
+        if (activityClass != Nil && [controller isKindOfClass:activityClass] &&
+            controller.modalPresentationStyle == UIModalPresentationFullScreen) {
+            // A fullscreen activity controller draws an opaque page; the native
+            // share sheet is a page sheet and keeps the glass visible.
+            controller.modalPresentationStyle = UIModalPresentationPageSheet;
+        }
+        YTKACEDownloadLog(@"share", @"present %@ modal=%ld from %@ win=%.0fx%.0f",
+                       presentedName, (long)controller.modalPresentationStyle,
+                       NSStringFromClass(receiver.class),
+                       CGRectGetWidth(receiver.view.window.bounds),
+                       CGRectGetHeight(receiver.view.window.bounds));
+        YTKACESkinShareControllerLater(controller);
+    } else if ([presentedName rangeOfString:@"sheet" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+               [presentedName rangeOfString:@"modal" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+        YTKACEDownloadLog(@"share", @"present %@ modal=%ld from %@ win=%.0fx%.0f",
+                       presentedName, (long)controller.modalPresentationStyle,
+                       NSStringFromClass(receiver.class),
+                       CGRectGetWidth(receiver.view.window.bounds),
+                       CGRectGetHeight(receiver.view.window.bounds));
+    }
 
     static Class contextual, bottomSheet, popover;
     if (contextual == Nil) contextual = NSClassFromString(@"YTContextualSheetViewController");

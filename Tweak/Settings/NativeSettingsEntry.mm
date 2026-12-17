@@ -4,6 +4,7 @@
 #import "YTKACERootOptionsController.h"
 #import "YTKACEDownloadsController.h"
 #import "../Runtime/Hooking.h"
+#import "../Features/Downloads/DownloadLog.h"
 #import "../UI/Assets.h"
 #import "../YTKACE.h"
 
@@ -39,6 +40,7 @@ static NSArray<NSDictionary *> *YTKACENativeLayout(void) {
     }
     [layout addObjectsFromArray:@[
         @{@"kind": @"header", @"title": @"ABOUT"},
+        @{@"kind": @"row", @"title": @"Diagnostic Log"},
         @{@"kind": @"row", @"title": @"itzzace", @"developer": @YES},
         @{@"kind": @"footer"}
     ]];
@@ -388,6 +390,10 @@ static void YTKACEUpdateNativeSettingsSection(id receiver, SEL selector,
             YTKACEDownloadsController *controller = [YTKACEDownloadsController new];
             controller.hidesSettingsButton = YES;
             return controller;
+        } copy],
+        @"Diagnostic Log": [^UIViewController *{
+            YTKACESetDebugLogsEnabled(YES);
+            return YTKACEMakeDownloadLogController();
         } copy],
         @"itzzace": [^UIViewController *{
             NSURL *URL = [NSURL URLWithString:@"https://github.com/itzzace/ytkace"];

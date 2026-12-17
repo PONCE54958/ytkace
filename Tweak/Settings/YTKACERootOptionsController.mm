@@ -122,7 +122,7 @@ void YTKACEApplyAppearance(UIViewController *controller) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = YTKACELocalized(@"Download Log");
+    self.title = YTKACELocalized(@"Diagnostic Log");
     self.textView = [[UITextView alloc] initWithFrame:self.view.bounds];
     self.textView.autoresizingMask = UIViewAutoresizingFlexibleWidth |
         UIViewAutoresizingFlexibleHeight;
@@ -516,7 +516,7 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
     }
     NSArray *menu = YTKACESettingsMenu();
     if (section < (NSInteger)menu.count) return (NSInteger)[menu[(NSUInteger)section][@"rows"] count];
-    return 2;
+    return 3;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -641,6 +641,15 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
         return cell;
     }
 
+    if (indexPath.row == 2) {
+        UITableViewCell *cell = [self baseCellForTableView:tableView style:UITableViewCellStyleSubtitle];
+        cell.textLabel.text = YTKACELocalized(@"Diagnostic Log");
+        cell.detailTextLabel.text = YTKACELocalized(@"Copy the log to report a problem");
+        [self configureImageForCell:cell asset:@"" symbol:@"doc.text.magnifyingglass"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+
     if (indexPath.row == 1) {
         UITableViewCell *cell = [self baseCellForTableView:tableView style:UITableViewCellStyleDefault];
         cell.textLabel.text = [self deviceInformationText];
@@ -669,6 +678,11 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
     }
     NSArray *menu = YTKACESettingsMenu();
     if (indexPath.section >= (NSInteger)menu.count) {
+        if (indexPath.row == 2) {
+            YTKACESetDebugLogsEnabled(YES);
+            [self showDownloadLog];
+            return;
+        }
         if (indexPath.row != 0) return;
         NSURL *URL = [NSURL URLWithString:@"https://github.com/itzzace/ytkace"];
         [UIApplication.sharedApplication openURL:URL options:@{}

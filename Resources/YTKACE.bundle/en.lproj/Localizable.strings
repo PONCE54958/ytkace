@@ -96,6 +96,8 @@
 "Download Button" = "Download Button";
 "Download Button Position" = "Download Button Position";
 "Download Log" = "Download Log";
+"Diagnostic Log" = "Diagnostic Log";
+"Copy the log to report a problem" = "Copy the log to report a problem";
 "Download, PiP, loop, speed and progress controls" = "Download, PiP, loop, speed and progress controls";
 "Downloads" = "Downloads";
 "Downloads & Library" = "Downloads & Library";
