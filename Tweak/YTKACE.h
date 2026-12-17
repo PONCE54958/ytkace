@@ -15,6 +15,7 @@ FOUNDATION_EXPORT NSString * const YTKACEBuild;
 
 void YTKACEInstallAdsHooks(void);
 NSArray *YTKACEFilterAdSections(NSArray *sections);
+BOOL YTKACESectionIsAllAds(id section);
 void YTKACEInstallPromoHooks(void);
 void YTKACEInstallSponsorBlockHooks(void);
 void YTKACEInstallDownloadHooks(void);
