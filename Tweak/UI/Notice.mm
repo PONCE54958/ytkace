@@ -210,6 +210,31 @@ BOOL YTKACEShowGlassPanel(NSString *title,
         UIViewAutoresizingFlexibleBottomMargin;
     [overlay addSubview:panel];
     YTKACEApplyGlassBackground(panel, YES);
+    // Dark and Custom add their dark tint as a layer under the labels, so the
+    // What's New panel follows the selected glass style like the other popups.
+    const NSInteger whatsNewStyle = YTKACEPlayerGlassStyle();
+    if (whatsNewStyle == 2 || whatsNewStyle == 3) {
+        id stored = YTKACEPreferenceObject(@"YTKACE.Preference.Glass.CustomTint");
+        double look = [stored isKindOfClass:NSNumber.class] ? [stored doubleValue] : 0.5;
+        if (!isfinite(look)) look = 0.5;
+        look = MIN(1.0, MAX(0.0, look));
+        const CGFloat alpha = whatsNewStyle == 2 ? 0.34 : MIN(0.30, (CGFloat)look * 0.30);
+        if (alpha > 0.0) {
+            static const NSInteger tintTag = 0x59544E;
+            [[panel viewWithTag:tintTag] removeFromSuperview];
+            UIView *tint = [UIView new];
+            tint.tag = tintTag;
+            tint.userInteractionEnabled = NO;
+            tint.frame = panel.bounds;
+            tint.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+                UIViewAutoresizingFlexibleHeight;
+            tint.backgroundColor = [UIColor colorWithWhite:0.0 alpha:alpha];
+            tint.layer.cornerRadius = panel.layer.cornerRadius;
+            tint.layer.cornerCurve = kCACornerCurveContinuous;
+            tint.layer.masksToBounds = YES;
+            [panel addSubview:tint];
+        }
+    }
 
     UILabel *titleLabel = [UILabel new];
     titleLabel.text = title;

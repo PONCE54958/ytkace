@@ -1137,6 +1137,7 @@ static BOOL YTKACEMakeNativeSheet(UIViewController *sheet) {
 }
 
 static void YTKACERemovePanelGlass(UIView *sheet);
+static void YTKACEApplyPopoverStyle(UIViewController *controller, UIView *target, UIView *container);
 static BOOL YTKACEIsSystemGlassPopover(UIViewController *controller, UIView *target);
 
 // iOS's own page sheets (Settings, Sleep Timer, Share) already have their
@@ -1240,13 +1241,14 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
         UIView *container = controller.presentationController.containerView;
         YTKACECaptureSystemSheetGlass(controller);
         if (YTKACEIsSystemGlassPopover(controller, presented ?: target)) {
-            // Popover = Apple's own liquid glass popover. Keep it untouched.
-            YTKACERemovePanelGlass(target);
-            YTKACERemovePanelGlass(presented);
-            if (container != nil) YTKACERemovePanelGlass(container);
-            YTKACEDownloadLog(@"share", @"popover keeps system glass on %@ %.0fx%.0f",
+            // Popover = Apple's own liquid glass popover. Keep its glass but
+            // tint it for Dark/Custom so the style is respected.
+            YTKACEApplyPopoverStyle(controller, target, container);
+            if (presented != nil && presented != target) YTKACEApplyPopoverStyle(controller, presented, nil);
+            YTKACEDownloadLog(@"share", @"popover keeps system glass on %@ %.0fx%.0f style=%ld",
                               NSStringFromClass(target.class),
-                              CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
+                              CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds),
+                              (long)YTKACEPlayerGlassStyle());
             YTKACERecordShareDiagnostic(controller, target, container, @"activity-popover-system");
             return;
         }
@@ -1439,11 +1441,11 @@ static void YTKACESkinShareController(UIViewController *controller) {
     if (target == nil) target = root;
     UIView *container = controller.presentationController.containerView;
     if (YTKACEIsSystemGlassPopover(controller, target)) {
-        YTKACERemovePanelGlass(target);
-        if (container != nil) YTKACERemovePanelGlass(container);
-        YTKACEDownloadLog(@"share", @"share skin %@ popover keeps system glass on %@ %.0fx%.0f",
+        YTKACEApplyPopoverStyle(controller, target, container);
+        YTKACEDownloadLog(@"share", @"share skin %@ popover keeps system glass on %@ %.0fx%.0f style=%ld",
                           controllerName, NSStringFromClass(target.class),
-                          CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds));
+                          CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds),
+                          (long)YTKACEPlayerGlassStyle());
         YTKACERecordShareDiagnostic(controller, target, container, @"generic-popover-system");
         return;
     }
@@ -1567,6 +1569,100 @@ static void YTKACERemovePanelGlass(UIView *sheet) {
     }
     [[sheet viewWithTag:0x594D4154] removeFromSuperview];
     [[sheet viewWithTag:0x59544B] removeFromSuperview];
+    [[sheet viewWithTag:0x59544E] removeFromSuperview];
+}
+
+// Style for the system popover that hosts UIActivityViewController. Apple's
+// glass stays in place (it already draws the Clear liquid glass the user likes);
+// Dark and Custom add their black tint to the existing system glass plus a
+// non-interactive tint layer between the glass and the content, so the sheet
+// changes with the chosen style without stacking a second glass on top.
+static void YTKACEApplyPopoverStyle(UIViewController *controller, UIView *target, UIView *container) {
+    (void)controller;
+    if (target == nil) return;
+    YTKACERemovePanelGlass(target);
+    if (container != nil) YTKACERemovePanelGlass(container);
+    const NSInteger style = YTKACEPlayerGlassStyle();
+    // Frost keeps Apple's own popover glass untouched.
+    if (style == 0) return;
+    const BOOL wantsMaterial = style != 2;
+    CGFloat tint = 0.0;
+    if (style == 2) tint = 0.45;
+    else if (style == 3) tint = YTKACECustomTintAlpha();
+
+    UIVisualEffectView *systemGlass = nil;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:target];
+    NSUInteger visited = 0;
+    while (queue.count != 0 && visited < 800) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if (view.tag == 0x59474C53 || view.tag == 0x594D4154 || view.tag == 0x59544E) continue;
+        if ([view isKindOfClass:UIVisualEffectView.class]) {
+            UIVisualEffect *effect = ((UIVisualEffectView *)view).effect;
+            NSString *effectName = NSStringFromClass(effect.class);
+            if ([effectName containsString:@"Glass"] &&
+                CGRectGetWidth(view.bounds) >= CGRectGetWidth(target.bounds) * 0.45 &&
+                CGRectGetHeight(view.bounds) >= CGRectGetHeight(target.bounds) * 0.2) {
+                if (tint > 0.0) {
+                    UIVisualEffect *tinted = [effect copy];
+                    SEL tintSelector = NSSelectorFromString(@"setTintColor:");
+                    if ([tinted respondsToSelector:tintSelector]) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(tinted, tintSelector,
+                                                              [UIColor colorWithWhite:0.0 alpha:tint]);
+                        ((UIVisualEffectView *)view).effect = tinted;
+                    }
+                }
+                systemGlass = (UIVisualEffectView *)view;
+                break;
+            }
+        }
+        [queue addObjectsFromArray:view.subviews];
+    }
+
+    const CGFloat radius = target.layer.cornerRadius > 0.0 ? target.layer.cornerRadius : 28.0;
+    UIView *anchor = (systemGlass != nil && systemGlass.superview == target) ? systemGlass : nil;
+
+    // Clear and Custom use the same frosted material as YTKACE panels, placed
+    // between the system glass and the content. Over a dark fullscreen video
+    // Apple's clear glass alone reads as black; this keeps it liquid.
+    if (wantsMaterial) {
+        UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+        material.tag = 0x594D4154;
+        material.userInteractionEnabled = NO;
+        material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        material.layer.cornerRadius = radius;
+        material.layer.cornerCurve = kCACornerCurveContinuous;
+        material.layer.masksToBounds = YES;
+        material.frame = target.bounds;
+        if (anchor != nil) [target insertSubview:material aboveSubview:anchor];
+        else [target insertSubview:material atIndex:0];
+        anchor = material;
+    }
+
+    // Dark and Custom: black tint layer above the glass/material but below the
+    // popover content chrome, so text and rows stay crisp and untouched.
+    if (tint > 0.0) {
+        const NSInteger tintTag = 0x59544E;
+        UIView *tintView = [UIView new];
+        tintView.tag = tintTag;
+        tintView.userInteractionEnabled = NO;
+        tintView.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+            UIViewAutoresizingFlexibleHeight;
+        tintView.layer.cornerRadius = radius;
+        tintView.layer.cornerCurve = kCACornerCurveContinuous;
+        tintView.layer.masksToBounds = YES;
+        tintView.frame = target.bounds;
+        const CGFloat layerAlpha = style == 2 ? 0.34 : MIN(0.30, tint);
+        tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:layerAlpha];
+        if (anchor != nil) [target insertSubview:tintView aboveSubview:anchor];
+        else [target addSubview:tintView];
+    }
+    if (style == 2) {
+        target.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
+        target.layer.backgroundColor = NULL;
+    }
 }
 
 // Every button in one of our sheets or popups gets the same tiny held-down
@@ -3411,16 +3507,10 @@ static void YTKACEPresentController(UIViewController *receiver, SEL selector, UI
         [presentedName rangeOfString:@"activity" options:NSCaseInsensitiveSearch].location != NSNotFound;
     if (YTKACESheetGlassEnabled() && shareish) {
         Class activityClass = NSClassFromString(@"UIActivityViewController");
-        const BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
         if (activityClass != Nil && [controller isKindOfClass:activityClass] &&
-            (controller.modalPresentationStyle == UIModalPresentationFullScreen ||
-             (phone && YTKACEPlayerGlassStyle() != 0 &&
-              controller.modalPresentationStyle == UIModalPresentationPopover))) {
-            // From fullscreen (landscape) iOS presents the share sheet as a
-            // popover, which carries Apple's own glass and sits above ours;
-            // the portrait sheet presented from the watch page is a page sheet
-            // and gets YTKACE's chosen glass (Clear, Dark, Custom). Present it
-            // as a page sheet here too so fullscreen share looks the same.
+            controller.modalPresentationStyle == UIModalPresentationFullScreen) {
+            // A fullscreen activity controller draws an opaque page; the native
+            // share sheet is a page sheet and keeps the glass visible.
             controller.modalPresentationStyle = UIModalPresentationPageSheet;
         }
         YTKACEDownloadLog(@"share", @"present %@ modal=%ld from %@ win=%.0fx%.0f",
