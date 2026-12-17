@@ -3411,10 +3411,16 @@ static void YTKACEPresentController(UIViewController *receiver, SEL selector, UI
         [presentedName rangeOfString:@"activity" options:NSCaseInsensitiveSearch].location != NSNotFound;
     if (YTKACESheetGlassEnabled() && shareish) {
         Class activityClass = NSClassFromString(@"UIActivityViewController");
+        const BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
         if (activityClass != Nil && [controller isKindOfClass:activityClass] &&
-            controller.modalPresentationStyle == UIModalPresentationFullScreen) {
-            // A fullscreen activity controller draws an opaque page; the native
-            // share sheet is a page sheet and keeps the glass visible.
+            (controller.modalPresentationStyle == UIModalPresentationFullScreen ||
+             (phone && YTKACEPlayerGlassStyle() != 0 &&
+              controller.modalPresentationStyle == UIModalPresentationPopover))) {
+            // From fullscreen (landscape) iOS presents the share sheet as a
+            // popover, which carries Apple's own glass and sits above ours;
+            // the portrait sheet presented from the watch page is a page sheet
+            // and gets YTKACE's chosen glass (Clear, Dark, Custom). Present it
+            // as a page sheet here too so fullscreen share looks the same.
             controller.modalPresentationStyle = UIModalPresentationPageSheet;
         }
         YTKACEDownloadLog(@"share", @"present %@ modal=%ld from %@ win=%.0fx%.0f",
