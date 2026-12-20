@@ -1,5 +1,14 @@
 #import "DownloadLog.h"
 
+#import <execinfo.h>
+#import <fcntl.h>
+#import <signal.h>
+#include <stdio.h>
+#include <string.h>
+#import <unistd.h>
+
+static char YTKACECrashPath[1024];
+
 
 
 static const NSUInteger YTKACEDownloadLogLimit = 512 * 1024;
@@ -196,4 +205,79 @@ void YTKACEClearDownloadLog(void) {
         YTKACELastLogLine = nil;
         [NSFileManager.defaultManager removeItemAtURL:YTKACEDownloadLogURL() error:nil];
     });
+}
+
+static NSURL *YTKACECrashLogURL(void) {
+    return [[YTKACEDownloadLogURL() URLByDeletingLastPathComponent]
+        URLByAppendingPathComponent:@"crash.log"];
+}
+
+// Runs on the crashing thread and must not wait on the log queue, which may be
+// the queue that is stuck. One open/append/write to its own file.
+static void YTKACECrashLogText(NSString *text) {
+    if (text.length == 0) return;
+    if (YTKACECrashPath[0] == '\0') return;
+    int fd = open(YTKACECrashPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    NSData *bytes = [text dataUsingEncoding:NSUTF8StringEncoding];
+    const uint8_t *cursor = bytes.bytes;
+    NSUInteger left = bytes.length;
+    while (left > 0) {
+        ssize_t written = write(fd, cursor, left);
+        if (written <= 0) break;
+        cursor += written;
+        left -= (NSUInteger)written;
+    }
+    close(fd);
+}
+
+static void YTKACEExceptionHandler(NSException *exception) {
+    @autoreleasepool {
+        NSString *format = @"[crash] EXCEPTION %@: %@\n[crash] call stack:\n%@\n";
+        NSArray<NSString *> *symbols = exception.callStackSymbols ?: NSThread.currentThread.callStackSymbols;
+        YTKACECrashLogText([NSString stringWithFormat:format, exception.name ?: @"?",
+                            exception.reason ?: @"?", [symbols componentsJoinedByString:@"\n"]]);
+    }
+}
+
+static void YTKACESignalHandler(int signalNumber, siginfo_t *info, void *context) {
+    (void)context;
+    char header[128];
+    int length = snprintf(header, sizeof(header),
+                          "[crash] SIGNAL %d address=%p\n[crash] frames:\n",
+                          signalNumber, info != NULL ? info->si_addr : NULL);
+    int fd = YTKACECrashPath[0] != '\0' ? open(YTKACECrashPath, O_WRONLY | O_CREAT | O_APPEND, 0644) : -1;
+    if (fd >= 0) {
+        if (length > 0) (void)!write(fd, header, (size_t)length);
+        void *frames[64];
+        int count = backtrace(frames, 64);
+        backtrace_symbols_fd(frames, count, fd);
+        close(fd);
+    }
+    // Let the system finish the crash as it normally would.
+    signal(signalNumber, SIG_DFL);
+    raise(signalNumber);
+}
+
+void YTKACEInstallCrashLogHandler(void) {
+    static BOOL installed = NO;
+    if (installed) return;
+    installed = YES;
+    NSURL *crashURL = YTKACECrashLogURL();
+    strlcpy(YTKACECrashPath, crashURL.path.UTF8String ?: "", sizeof(YTKACECrashPath));
+    NSString *previous = [NSString stringWithContentsOfURL:crashURL encoding:NSUTF8StringEncoding error:nil];
+    if (previous.length != 0) {
+        // From the run that closed before this one: show it in the debug log so
+        // one paste carries both the last lines and the crash.
+        YTKACEDownloadLog(@"crash", @"closed in the previous run:\n%@", previous);
+        [NSFileManager.defaultManager removeItemAtURL:crashURL error:nil];
+    }
+    NSSetUncaughtExceptionHandler(&YTKACEExceptionHandler);
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_sigaction = YTKACESignalHandler;
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigemptyset(&action.sa_mask);
+    static const int signals[] = {SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) sigaction(signals[i], &action, NULL);
 }

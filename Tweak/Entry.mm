@@ -18,6 +18,7 @@ NSString * const YTKACEVersion = @YTKACE_VERSION_STRING;
 NSString * const YTKACEBuild = @YTKACE_BUILD_STRING;
 
 static void YTKACEInstallModules(void) {
+    YTKACEInstallCrashLogHandler();
     YTKACEInstallSideloadCompatibilityHooks();
     YTKACEInstallCastCompatibilityHooks();
     YTKACEInstallAdsHooks();

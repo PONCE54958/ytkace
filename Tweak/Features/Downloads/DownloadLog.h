@@ -13,6 +13,10 @@ FOUNDATION_EXPORT void YTKACEDebugLogWrite(NSString *identifier,
 FOUNDATION_EXPORT NSString *YTKACEDownloadLogContents(void);
 FOUNDATION_EXPORT void YTKACEClearDownloadLog(void);
 
+// Writes the crash (exception or signal stack) to its own file at the moment it
+// happens, so a crash on a tap leaves a trace the debug log can show next launch.
+FOUNDATION_EXPORT void YTKACEInstallCrashLogHandler(void);
+
 NS_ASSUME_NONNULL_END
 
 // Debug lines cost nothing while debug logging is off: the check comes first,
