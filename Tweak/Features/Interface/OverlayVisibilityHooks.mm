@@ -2205,6 +2205,8 @@ static void YTKACESweepFullscreenButtons(UIView *root, UIView *overlay) {
     if (overlay != nil && overlay != root) {
         YTKACEApplyFullscreenButtonsInTree(overlay, 0, NO);
     }
+}
+
 // Fullscreen's More videos cards wait below the screen until you swipe them up. For some
 // accounts YouTube rests them a little higher, so their top peeks over the fullscreen button
 // bar and covers its buttons. A peek of up to 40pt is pushed down below the bar; the push
