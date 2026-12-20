@@ -3630,6 +3630,53 @@ static BOOL YTKACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
     return YES;
 }
 
+// Waits (at most 18 checks, 40 ms apart) for a card's rows to stop changing before
+// it is replaced by our menu. It is an object rather than a block that schedules
+// itself: copying a block that captures its own rescheduled copy in a __weak __block
+// variable crashed inside _Block_object_assign when the menu was presented.
+@interface YTKACEMenuSettleProbe : NSObject
+@property (nonatomic, weak) UIViewController *sheet;
+@property (nonatomic, copy) void (^build)(void);
+@property (nonatomic, copy) NSString *lastRows;
+@property (nonatomic) NSUInteger checks;
+@property (nonatomic) BOOL stopped;
+- (void)step;
+@end
+
+@implementation YTKACEMenuSettleProbe
+- (void)step {
+    if (self.stopped) return;
+    UIViewController *sheet = self.sheet;
+    NSMutableArray<UIButton *> *rows = [NSMutableArray array];
+    if (sheet != nil) {
+        YTKACEAllowCellRows = YES;
+        YTKACECollectMenuRows(sheet.view, rows);
+        YTKACEAllowCellRows = NO;
+    }
+    NSMutableString *shape = [NSMutableString string];
+    // A short row after the first (the header) is a row still loading: Accounts shows
+    // blank 36pt rows for a moment before the accounts fill in.
+    BOOL loading = NO;
+    for (UIButton *row in rows) {
+        CGFloat height = CGRectGetHeight(row.bounds);
+        [shape appendFormat:@"%.0f,", height];
+        if (row != rows.firstObject && height < 44.0) loading = YES;
+    }
+    self.checks++;
+    BOOL steady = self.lastRows != nil && [shape isEqualToString:self.lastRows] && !loading;
+    if (sheet == nil || steady || self.checks >= 18) {
+        self.stopped = YES;
+        void (^build)(void) = self.build;
+        self.build = nil;
+        if (build != nil) build();
+        return;
+    }
+    self.lastRows = shape;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.04 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ [self step]; });
+}
+@end
+
 static void YTKACEPresentController(UIViewController *receiver, SEL selector, UIViewController *controller,
                                     BOOL animated, id completion) {
     if (![NSStringFromClass(controller.class) hasPrefix:@"_UI"]) YTKACEPresentCount++;
@@ -3740,42 +3787,10 @@ static void YTKACEPresentController(UIViewController *receiver, SEL selector, UI
             };
             // Some cards fill in their rows a moment after they appear (Accounts: the account
             // rows, Add a kid account, Incognito). Build the menu once the rows stop changing.
-            __block NSString *lastRows = nil;
-            __block NSUInteger checks = 0;
-            __block void (^settle)(void) = nil;
-            __weak __block void (^weakSettle)(void) = nil;
-            settle = ^{
-                UIViewController *sheet = weakSheet;
-                NSMutableArray<UIButton *> *rows = [NSMutableArray array];
-                if (sheet != nil) {
-                    YTKACEAllowCellRows = YES;
-                    YTKACECollectMenuRows(sheet.view, rows);
-                    YTKACEAllowCellRows = NO;
-                }
-                NSMutableString *shape = [NSMutableString string];
-                // A short row after the first (the header) is a row still loading: Accounts shows
-                // blank 36pt rows for a moment before the accounts fill in.
-                BOOL loading = NO;
-                for (UIButton *row in rows) {
-                    CGFloat height = CGRectGetHeight(row.bounds);
-                    [shape appendFormat:@"%.0f,", height];
-                    if (row != rows.firstObject && height < 44.0) loading = YES;
-                }
-                checks++;
-                BOOL steady = lastRows != nil && [shape isEqualToString:lastRows] && !loading;
-                if (sheet == nil || steady || checks >= 18) {
-                    build();
-                    return;
-                }
-                lastRows = shape;
-                void (^again)(void) = weakSettle;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.04 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    if (again != nil) again();
-                });
-            };
-            weakSettle = settle;
-            void (^settleStrong)(void) = settle;
-            void (^shown)(void) = ^{ settleStrong(); };
+            YTKACEMenuSettleProbe *probe = [YTKACEMenuSettleProbe new];
+            probe.sheet = controller;
+            probe.build = build;
+            void (^shown)(void) = ^{ [probe step]; };
             ((void (*)(id, SEL, id, BOOL, id))OriginalPresentController)(receiver, selector, controller, NO, shown);
             if (isPopover) {
                 // Hide the whole popover (its black frame and arrow included) from the start;
