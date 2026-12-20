@@ -220,7 +220,7 @@ static void YTKACECrashLogText(NSString *text) {
     int fd = open(YTKACECrashPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
     NSData *bytes = [text dataUsingEncoding:NSUTF8StringEncoding];
-    const uint8_t *cursor = bytes.bytes;
+    const uint8_t *cursor = (const uint8_t *)bytes.bytes;
     NSUInteger left = bytes.length;
     while (left > 0) {
         ssize_t written = write(fd, cursor, left);
@@ -234,7 +234,7 @@ static void YTKACECrashLogText(NSString *text) {
 static void YTKACEExceptionHandler(NSException *exception) {
     @autoreleasepool {
         NSString *format = @"[crash] EXCEPTION %@: %@\n[crash] call stack:\n%@\n";
-        NSArray<NSString *> *symbols = exception.callStackSymbols ?: NSThread.currentThread.callStackSymbols;
+        NSArray<NSString *> *symbols = exception.callStackSymbols ?: [NSThread callStackSymbols];
         YTKACECrashLogText([NSString stringWithFormat:format, exception.name ?: @"?",
                             exception.reason ?: @"?", [symbols componentsJoinedByString:@"\n"]]);
     }
