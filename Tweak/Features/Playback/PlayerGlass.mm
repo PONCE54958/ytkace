@@ -569,7 +569,8 @@ static void YTKACEWrapPill(UIView *owner) {
     YTKACESyncPill(owner);
 }
 
-void YTKACEPlayerGlassNodeLayout(UIView *receiver) {
+// Called from the shared Texture view layout hook (ShortsHooks.mm).
+extern "C" void YTKACEPlayerGlassNodeLayout(UIView *receiver) {
     if (receiver != nil &&
         objc_getAssociatedObject(receiver, YTKACEPillPortalsAssociation) != nil) {
         YTKACESyncPill(receiver);
