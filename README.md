@@ -35,16 +35,16 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 
 - **iOS:** 15.0 and newer (tweak packages); the prebuilt IPAs follow their YouTube base
 - **Architecture:** arm64
-- **YTKACE:** 1.2.3
+- **YTKACE:** 1.3.0
 
-YouTube 21.47.6 requires iOS 17, so two IPAs are published:
+YouTube 21.51.1 requires iOS 17, so two IPAs are published:
 
 | IPA | YouTube base | iOS |
 | --- | --- | --- |
-| `YTKACE_1.2.0_YouTube_iOS16_21.33.6.ipa` | 21.33.6 | 16.0 and newer |
-| `YTKACE_1.2.0_YouTube_21.47.6.ipa` | 21.47.6 | 17.0 and newer |
+| `YTKACE_1.3.0_YouTube_iOS16_21.33.6.ipa` | 21.33.6 | 16.0 and newer |
+| `YTKACE_1.3.0_YouTube_21.51.1.ipa` | 21.51.1 | 17.0 and newer |
 
-Pick the 21.47.6 build unless you are on iOS 16. Either one installs with TrollStore or a developer-certificate sideloader.
+Pick the 21.51.1 build unless you are on iOS 16. Either one installs with TrollStore or a developer-certificate sideloader.
 
 Need a certificate? [FlareStore](https://flarestore.vip/p/ytkace)
 
@@ -74,7 +74,7 @@ https://raw.githubusercontent.com/PONCE54958/ytkace/main/altstore-source.json
 
 Fork the repository, enable Actions, open the **IPA** workflow and provide a direct link to a decrypted YouTube IPA you are legally allowed to use. The completed workflow provides the injected IPA as an artifact. The **Deb** workflow builds the tweak package.
 
-To build both IPAs in one run, fill in the second URL field as well: the workflow takes an iOS 16 base (21.33.6) and an optional iOS 17+ base (21.47.6), and uploads them as separate artifacts. Leaving the second field empty builds a single IPA.
+To build both IPAs in one run, fill in the second URL field as well: the workflow takes an iOS 16 base (21.33.6) and an optional iOS 17+ base (21.51.1), and uploads them as separate artifacts. Leaving the second field empty builds a single IPA.
 
 ### Getting the base IPA
 
