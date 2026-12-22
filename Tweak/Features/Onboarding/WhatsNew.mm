@@ -8,8 +8,7 @@
 
 // What's New: after a build update, show the release notes for this exact
 // commit once. The notes come from GitHub; the commit hash is compiled into the
-// tweak so a build is only greeted once, even though several builds share the
-// same 1.2.0 version number.
+// tweak so a build is only greeted once.
 
 static NSString * const YTKACEWhatsNewEnabledKey = @"YTKACE.Preference.App.WhatsNew";
 static NSString * const YTKACEWhatsNewBuildKey = @"YTKACE.State.WhatsNewBuild";

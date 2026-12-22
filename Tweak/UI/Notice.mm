@@ -209,7 +209,19 @@ BOOL YTKACEShowGlassPanel(NSString *title,
         UIViewAutoresizingFlexibleTopMargin |
         UIViewAutoresizingFlexibleBottomMargin;
     [overlay addSubview:panel];
-    YTKACEApplyGlassBackground(panel, YES);
+    if (YTKACEApplyGlassBackground(panel, YES) && YTKACEPlayerGlassStyle() != 2) {
+        // Frost, Clear and Custom glass can sit over bright video while the
+        // notes use white text. Keep a dark scrim under the labels so they
+        // stay readable; Dark already carries its own black glass tone.
+        UIView *scrim = [UIView new];
+        scrim.tag = 0x594E5343;
+        scrim.userInteractionEnabled = NO;
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.40];
+        scrim.frame = panel.bounds;
+        scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+            UIViewAutoresizingFlexibleHeight;
+        [panel addSubview:scrim];
+    }
 
     UILabel *titleLabel = [UILabel new];
     titleLabel.text = title;

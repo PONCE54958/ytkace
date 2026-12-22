@@ -2,6 +2,8 @@
 
 An open-source YouTube enhancement for iOS.
 
+> **Fork note:** this repository is maintained by [PONCE54958](https://github.com/PONCE54958) from [itzzace/ytkace](https://github.com/itzzace/ytkace). Releases here are built with GitHub Actions and publish a single `YTKACE.ipa` for SideStore/AltStore via [`altstore-source.json`](https://raw.githubusercontent.com/PONCE54958/ytkace/main/altstore-source.json). See the [latest fork release](https://github.com/PONCE54958/ytkace/releases/latest).
+
 News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 
 ## Features
@@ -33,7 +35,7 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 
 - **iOS:** 15.0 and newer (tweak packages); the prebuilt IPAs follow their YouTube base
 - **Architecture:** arm64
-- **YTKACE:** 1.2.0
+- **YTKACE:** 1.2.2
 
 YouTube 21.47.6 requires iOS 17, so two IPAs are published:
 

@@ -8,11 +8,10 @@ on:
         required: false
         default: "https://www.dropbox.com/scl/fi/o2ltyli6sfmw4h62sop29/com.google.ios.youtube-21.50.4-eeveedecrypter.ipa?rlkey=f5i3gc3gd67bwmk87jcuy4y3a&st=e78jfm0h&dl=1"
         type: string
-      release_tag:
-        description: Existing release tag to overwrite (leave empty to create a new release for this build)
-        required: false
-        default: ""
-        type: string
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -136,39 +135,43 @@ jobs:
           name="$(basename "$ipa" .ipa)"
           version="$(printf '%s' "$name" | sed -E 's/^YTKACE_([^_]+)_YouTube_.*/\1/')"
           base="$(printf '%s' "$name" | sed -E 's/^YTKACE_[^_]+_YouTube_//')"
-          tag="${{ inputs.release_tag }}"
-          if [[ -n "$tag" ]]; then
-            echo "Updating existing release $tag"
-            gh release upload "$tag" "$deliver" --repo "$GITHUB_REPOSITORY" --clobber
-            exit 0
-          fi
           tag="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_RUN_NUMBER}"
           echo "Creating release $tag"
           previous="$(git describe --tags --abbrev=0 2>/dev/null || true)"
           changes=""
           if [[ -n "$previous" ]]; then
-            changes="$(git log --pretty=format:'- %s' "$previous..HEAD" | head -40)"
+            changes="$(git log --pretty=format:'- %s' "$previous..HEAD" \
+              | grep -v '^Update SideStore source after IPA build$' | head -40 || true)"
           fi
           if [[ -z "$changes" ]]; then
-            changes="- Improvements and fixes."
+            changes="- Mejoras y correcciones."
           fi
-          notes="$(cat <<EOF
-          Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA}.
-
-          ## What's New
-          ${changes}
-
-          - Tweak: YTKACE ${version}
-          - YouTube base: ${base}
-          - Commit: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}
-
-          Stable download: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest/download/YTKACE.ipa
-          EOF
-          )"
+          notes="$(mktemp)"
+          export YTKACE_NOTES="$notes" YTKACE_CHANGES="$changes" \
+            YTKACE_VERSION="$version" YTKACE_BASE="$base" \
+            YTKACE_COMMIT_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}" \
+            YTKACE_STABLE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest/download/YTKACE.ipa"
+          python3 - <<'PY'
+          import os
+          import pathlib
+          template = pathlib.Path("RELEASE_NOTES.es.md").read_text(encoding="utf-8")
+          replacements = {
+              "{{BUILD}}": os.environ["GITHUB_RUN_NUMBER"],
+              "{{COMMIT}}": os.environ["GITHUB_SHA"],
+              "{{CHANGES}}": os.environ["YTKACE_CHANGES"],
+              "{{VERSION}}": os.environ["YTKACE_VERSION"],
+              "{{BASE}}": os.environ["YTKACE_BASE"],
+              "{{COMMIT_URL}}": os.environ["YTKACE_COMMIT_URL"],
+              "{{STABLE_URL}}": os.environ["YTKACE_STABLE_URL"],
+          }
+          for key, value in replacements.items():
+              template = template.replace(key, value)
+          pathlib.Path(os.environ["YTKACE_NOTES"]).write_text(template, encoding="utf-8")
+          PY
           gh release create "$tag" "$deliver" \
             --repo "$GITHUB_REPOSITORY" \
             --title "YTKACE ${version} · YouTube ${base}" \
-            --notes "$notes" \
+            --notes-file "$notes" \
             --latest
 
       - name: Update SideStore source
@@ -187,7 +190,8 @@ jobs:
               data = json.load(handle)
           app = data['apps'][0]
           release = app['versions'][0]
-          release.update(version=version, buildVersion=build, date=now, size=size)
+          release.update(version=version, buildVersion=build, date=now, size=size,
+                         localizedDescription=f"Mejoras y correcciones de YTKACE {version} sobre YouTube {build}.")
           app.update(version=version, versionDate=now, size=size)
           with open('altstore-source.json', 'w') as handle:
               json.dump(data, handle, ensure_ascii=False, indent=2)

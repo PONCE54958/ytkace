@@ -1239,7 +1239,9 @@ static void YTKACEApplyStyleToNativeSheet(UIViewController *controller) {
     if (presented == nil) return;
     UIView *container = controller.presentationController.containerView;
     if (YTKACEIsSystemGlassPopover(controller, presented)) {
-        YTKACERemovePanelGlass(presented);
+        // Keep the system popover glass intact and layer Clear/Dark/Custom
+        // exactly like every other popover instead of forcing it to Frost.
+        YTKACEApplyPopoverStyle(controller, presented, container);
         return;
     }
     YTKACEApplyPanelGlass(presented, 28.0);

@@ -1412,3 +1412,14 @@ This requires a YouTube restart to take effect." = "✅ Los hooks de recuperaci�
 "Remove Mute Button" = "Quitar botón de silencio";
 "The volume button that shows when you pause a Short." = "El botón de volumen que aparece al pausar un Short.";
 "The ✦ button in the top bar." = "El botón ✦ de la barra superior.";
+
+"Everything" = "Todo";
+"Liquid Glass preview" = "Vista previa de Liquid Glass";
+"Settings Only" = "Solo ajustes";
+"Tinted" = "Con tinte";
+"%@ (auto-translated)" = "%@ (traducido automáticamente)";
+"AirPlay Caption Position" = "Posición de subtítulos en AirPlay";
+"Where captions sit on the TV. Applies to the next video." = "Dónde se ven los subtítulos en la TV. Se aplica al siguiente vídeo.";
+"Raised" = "Elevados";
+"Hide Speaker Markers on AirPlay" = "Ocultar marcadores de hablante en AirPlay";
+"Removes the >> that auto captions put where the speaker changes." = "Elimina los >> que ponen los subtítulos automáticos al cambiar de hablante.";

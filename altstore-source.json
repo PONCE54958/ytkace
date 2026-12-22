@@ -34,7 +34,7 @@
           "version": "1.2.0",
           "buildVersion": "21.50.4",
           "date": "2026-12-22T02:42:16Z",
-          "localizedDescription": "PiP más fiable: se corrigió el hook que apagaba el auto-PiP del reproductor de descargas, ya no se piden dos arranques a la vez y los reintentos no se solapan. Además, Liquid Glass en Gemini, Compartir a pantalla completa y el panel de Novedades.",
+          "localizedDescription": "Mejoras y correcciones de YTKACE 1.2.0 sobre YouTube 21.50.4.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
           "size": 145171330,
           "minOSVersion": "17.0"
