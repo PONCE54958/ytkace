@@ -711,55 +711,55 @@ static void YTKACEInstallPlayerServiceHook(void) {
         @"makePlayerRequest:responseBlock:errorBlock:",
         (IMP)YTKACEMakePlayerRequest,
         &OriginalMakePlayerRequest
-    );
+    ) || OriginalMakePlayerRequest != NULL;
     BOOL playbackInstalled = YTKACEInstallInstanceHook(
         @"YTPlayerService",
         @"makePlaybackRequest:responseBlock:errorBlock:",
         (IMP)YTKACEMakePlaybackRequest,
         &OriginalMakePlaybackRequest
-    );
+    ) || OriginalMakePlaybackRequest != NULL;
     BOOL prefetchInstalled = YTKACEInstallInstanceHook(
         @"YTPlayerService",
         @"makePrefetchPlayerRequest:responseBlock:errorBlock:",
         (IMP)YTKACEMakePrefetchPlayerRequest,
         &OriginalMakePrefetchPlayerRequest
-    );
+    ) || OriginalMakePrefetchPlayerRequest != NULL;
     BOOL factoryInstalled = YTKACEInstallInstanceHook(
         @"YTPlayerRequestFactoryImpl",
         @"requestForPlayerWithPlayerRequest:URLRequestProperties:",
         (IMP)YTKACEFactoryRequest,
         &OriginalFactoryRequest
-    );
+    ) || OriginalFactoryRequest != NULL;
     BOOL extendedInstalled = YTKACEInstallInstanceHook(
         @"YTPlayerRequestFactoryImpl",
         @"requestForPlayerWithPlayerRequest:URLRequestProperties:enablePlayerResponseCacheKeyRelaxation:playerResponseCacheToken:skipInnertubeCacheLookup:",
         (IMP)YTKACEFactoryRequestExtended,
         &OriginalFactoryRequestExtended
-    );
+    ) || OriginalFactoryRequestExtended != NULL;
     BOOL onesieInstalled = YTKACEInstallInstanceHook(
         YTKACEOnesieFactoryClass(),
         @"onesieRequestForPlayerRequest:dataLoader:context:cryptor:requestNumber:error:",
         (IMP)YTKACEOnesieRequest,
         &OriginalOnesieRequest
-    );
+    ) || OriginalOnesieRequest != NULL;
     BOOL onesieAsyncInstalled = YTKACEInstallInstanceHook(
         YTKACEOnesieFactoryClass(),
         @"onesieRequestForPlayerRequest:authorization:dataLoader:context:cryptor:requestNumber:completionHandler:",
         (IMP)YTKACEOnesieRequestAsync,
         &OriginalOnesieRequestAsync
-    );
+    ) || OriginalOnesieRequestAsync != NULL;
     BOOL onesieCompletionInstalled = YTKACEInstallInstanceHook(
         @"MLOnesieUMPFetcherTask",
         @"onRequestFactoryCompletionWithRequest:error:",
         (IMP)YTKACEOnesieRequestCompletion,
         &OriginalOnesieRequestCompletion
-    );
+    ) || OriginalOnesieRequestCompletion != NULL;
     BOOL HAMRequestInstalled = YTKACEInstallInstanceHook(
         @"HAMDataLoadRequest",
         @"buildURLRequest",
         (IMP)YTKACEHAMBuildURLRequest,
         &OriginalHAMBuildURLRequest
-    );
+    ) || OriginalHAMBuildURLRequest != NULL;
     if (serviceInstalled && playbackInstalled && prefetchInstalled &&
         factoryInstalled && extendedInstalled && onesieInstalled &&
         onesieAsyncInstalled && onesieCompletionInstalled && HAMRequestInstalled) {
@@ -1444,10 +1444,6 @@ void YTKACEInstallDownloadHooks(void) {
                               (IMP)YTKACESetPoToken,
                               &OriginalSetPoToken);
     YTKACEInstallPlayerServiceHook();
-    YTKACEInstallInstanceHook(YTKACEOnesieFactoryClass(),
-                              @"onesieRequestForPlayerRequest:dataLoader:context:cryptor:requestNumber:error:",
-                              (IMP)YTKACEOnesieRequest,
-                              &OriginalOnesieRequest);
     YTKACEInstallInstanceHook(@"YTMainAppVideoPlayerOverlayViewController",
                               @"setPlayerResponse:CPN:",
                               (IMP)YTKACESetPlayerResponse,

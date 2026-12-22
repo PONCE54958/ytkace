@@ -12,6 +12,9 @@
 #import <objc/runtime.h>
 #import "../../UI/Notice.h"
 
+void YTKACEApplyQTMButtonNavigation(UIView *receiver);
+void YTKACEAddSettingsButtonToPivotController(id receiver);
+
 static IMP OriginalSetPivotRenderer;
 static IMP OriginalSetFloatingPivotRenderer;
 static IMP OriginalPivotItemLayout;
@@ -1622,6 +1625,7 @@ static void YTKACEPivotButtonLayout(UIView *receiver, SEL selector) {
     if (OriginalPivotButtonLayout != NULL) {
         ((void (*)(id, SEL))OriginalPivotButtonLayout)(receiver, selector);
     }
+    YTKACEApplyQTMButtonNavigation(receiver);
     if (YTKACETintMode != 0) {
         UIView *tintItem = YTKACEPivotItemAncestor(receiver);
         if (tintItem != nil) YTKACEApplyTabTint(tintItem);
@@ -1802,8 +1806,7 @@ static BOOL YTKACEMethodTypesMatch(Class cls, NSString *selector, BOOL meta, con
     return types != NULL && strncmp(types, prefix, strlen(prefix)) == 0;
 }
 
-static IMP YTKACEOrigInfoDictionary;
-static IMP YTKACEOrigInfoObject;
+void YTKACEInstallBundleInfoHooks(void);
 static NSString * const YTKACEDesignCompatibilityKey = @"UIDesignRequiresCompatibility";
 
 // Lets YouTube run above 60 Hz on ProMotion screens (iOS caps iPhone apps without this key).
@@ -1811,9 +1814,8 @@ static NSString * const YTKACEFrameRateKey = @"CADisableMinimumFrameDurationOnPh
 static BOOL YTKACEStripDesignCompatibility;
 static BOOL YTKACEUnlockFrameRate;
 
-static NSDictionary *YTKACEInfoDictionary(NSBundle *self, SEL _cmd) {
-    NSDictionary *info = ((id (*)(id, SEL))YTKACEOrigInfoDictionary)(self, _cmd);
-    if (self != NSBundle.mainBundle) return info;
+NSDictionary *YTKACEApplyingProMotionDesignToInfoDictionary(NSDictionary *info) {
+    if (info == nil) return nil;
     BOOL design = YTKACEStripDesignCompatibility && info[YTKACEDesignCompatibilityKey] != nil;
     BOOL frames = YTKACEUnlockFrameRate && ![info[YTKACEFrameRateKey] boolValue];
     if (!design && !frames) return info;
@@ -1823,22 +1825,16 @@ static NSDictionary *YTKACEInfoDictionary(NSBundle *self, SEL _cmd) {
     return copy;
 }
 
-static id YTKACEInfoObject(NSBundle *self, SEL _cmd, NSString *key) {
-    if (self == NSBundle.mainBundle) {
-        if (YTKACEStripDesignCompatibility && [key isEqualToString:YTKACEDesignCompatibilityKey]) return nil;
-        if (YTKACEUnlockFrameRate && [key isEqualToString:YTKACEFrameRateKey]) return @YES;
+BOOL YTKACETryProMotionDesignInfoValue(NSString *key, id _Nullable * _Nullable value) {
+    if (YTKACEStripDesignCompatibility && [key isEqualToString:YTKACEDesignCompatibilityKey]) {
+        if (value != NULL) *value = nil;
+        return YES;
     }
-    return ((id (*)(id, SEL, id))YTKACEOrigInfoObject)(self, _cmd, key);
-}
-
-static void YTKACEInstallInfoHooks(void) {
-    static BOOL installed;
-    if (installed) return;
-    installed = YES;
-    YTKACEInstallInstanceHook(@"NSBundle", @"infoDictionary",
-        (IMP)YTKACEInfoDictionary, &YTKACEOrigInfoDictionary);
-    YTKACEInstallInstanceHook(@"NSBundle", @"objectForInfoDictionaryKey:",
-        (IMP)YTKACEInfoObject, &YTKACEOrigInfoObject);
+    if (YTKACEUnlockFrameRate && [key isEqualToString:YTKACEFrameRateKey]) {
+        if (value != NULL) *value = @YES;
+        return YES;
+    }
+    return NO;
 }
 
 // Before Core Animation first reads the key.
@@ -1854,7 +1850,7 @@ __attribute__((constructor)) static void YTKACEInstallProMotion(void) {
         } @catch (__unused NSException *exception) {
         }
     }
-    YTKACEInstallInfoHooks();
+    YTKACEInstallBundleInfoHooks();
     YTKACEDownloadLog(@"promotion", @"frame rate key set=%d", set);
 }
 
@@ -1922,7 +1918,7 @@ __attribute__((constructor)) static void YTKACEInstallLiquidGlassDesign(void) {
         }
     }
     YTKACEStripDesignCompatibility = YES;
-    YTKACEInstallInfoHooks();
+    YTKACEInstallBundleInfoHooks();
 }
 
 static const void *YTKACEPivotBarSolidAssociation = &YTKACEPivotBarSolidAssociation;
@@ -4496,6 +4492,7 @@ static void YTKACEPivotControllerAppear(id receiver, SEL selector, BOOL animated
                                                                 animated);
     }
     YTKACEPivotBarControllerRef = receiver;
+    YTKACEAddSettingsButtonToPivotController(receiver);
     YTKACEScheduleStartupTab(receiver);
 }
 

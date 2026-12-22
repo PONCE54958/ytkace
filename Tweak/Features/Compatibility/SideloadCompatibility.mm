@@ -101,35 +101,56 @@ static NSString *YTKACEBundleIdentifier(NSBundle *receiver, SEL selector) {
         : ((id (*)(id, SEL))OriginalBundleIdentifier)(receiver, selector);
 }
 
+static BOOL YTKACESpoofMainBundleInfo;
+NSDictionary *YTKACEApplyingProMotionDesignToInfoDictionary(NSDictionary *info);
+BOOL YTKACETryProMotionDesignInfoValue(NSString *key, id _Nullable * _Nullable value);
+
 static NSDictionary *YTKACEInfoDictionary(NSBundle *receiver, SEL selector) {
     NSDictionary *info = OriginalInfoDictionary == NULL
         ? nil
         : ((id (*)(id, SEL))OriginalInfoDictionary)(receiver, selector);
-    if (receiver != NSBundle.mainBundle || info == nil || YTKACEUseRealIdentifier()) {
-        return info;
+    if (receiver != NSBundle.mainBundle) return info;
+    if (YTKACESpoofMainBundleInfo && !YTKACEUseRealIdentifier() && info != nil) {
+        NSMutableDictionary *updated = [info mutableCopy];
+        updated[@"CFBundleIdentifier"] = YTKACEYouTubeIdentifier;
+        updated[@"CFBundleDisplayName"] = YTKACEYouTubeName;
+        updated[@"CFBundleName"] = YTKACEYouTubeName;
+        info = [updated copy];
     }
-    NSMutableDictionary *updated = [info mutableCopy];
-    updated[@"CFBundleIdentifier"] = YTKACEYouTubeIdentifier;
-    updated[@"CFBundleDisplayName"] = YTKACEYouTubeName;
-    updated[@"CFBundleName"] = YTKACEYouTubeName;
-    return [updated copy];
+    return YTKACEApplyingProMotionDesignToInfoDictionary(info);
 }
 
 static id YTKACEInfoValue(NSBundle *receiver,
                           SEL selector,
                           NSString *key) {
-    if (receiver == NSBundle.mainBundle && !YTKACEUseRealIdentifier()) {
-        if ([key isEqualToString:@"CFBundleIdentifier"]) {
-            return YTKACEYouTubeIdentifier;
+    if (receiver == NSBundle.mainBundle) {
+        if (YTKACESpoofMainBundleInfo && !YTKACEUseRealIdentifier()) {
+            if ([key isEqualToString:@"CFBundleIdentifier"]) {
+                return YTKACEYouTubeIdentifier;
+            }
+            if ([key isEqualToString:@"CFBundleDisplayName"] ||
+                [key isEqualToString:@"CFBundleName"]) {
+                return YTKACEYouTubeName;
+            }
         }
-        if ([key isEqualToString:@"CFBundleDisplayName"] ||
-            [key isEqualToString:@"CFBundleName"]) {
-            return YTKACEYouTubeName;
-        }
+        id overridden = nil;
+        if (YTKACETryProMotionDesignInfoValue(key, &overridden)) return overridden;
     }
     return OriginalInfoValue == NULL
         ? nil
         : ((id (*)(id, SEL, id))OriginalInfoValue)(receiver, selector, key);
+}
+
+void YTKACEInstallBundleInfoHooks(void) {
+    static BOOL installed;
+    if (installed) return;
+    installed = YES;
+    YTKACEInstallInstanceHook(@"NSBundle", @"infoDictionary",
+                              (IMP)YTKACEInfoDictionary,
+                              &OriginalInfoDictionary);
+    YTKACEInstallInstanceHook(@"NSBundle", @"objectForInfoDictionaryKey:",
+                              (IMP)YTKACEInfoValue,
+                              &OriginalInfoValue);
 }
 
 static BOOL YTKACETrue(id receiver, SEL selector) {
@@ -320,12 +341,8 @@ void YTKACEInstallSideloadCompatibilityHooks(void) {
         YTKACEInstallInstanceHook(@"NSBundle", @"bundleIdentifier",
                                   (IMP)YTKACEBundleIdentifier,
                                   &OriginalBundleIdentifier);
-        YTKACEInstallInstanceHook(@"NSBundle", @"infoDictionary",
-                                  (IMP)YTKACEInfoDictionary,
-                                  &OriginalInfoDictionary);
-        YTKACEInstallInstanceHook(@"NSBundle", @"objectForInfoDictionaryKey:",
-                                  (IMP)YTKACEInfoValue,
-                                  &OriginalInfoValue);
+        YTKACESpoofMainBundleInfo = YES;
+        YTKACEInstallBundleInfoHooks();
         YTKACEInstallInstanceHook(@"UIApplication", @"setAlternateIconName:completionHandler:",
                                   (IMP)YTKACESetAlternateIcon, &OriginalSetAlternateIcon);
         YTKACEInstallInstanceHook(@"UIApplication", @"alternateIconName",

@@ -205,11 +205,8 @@ static long long YTKACEUserNextRemote(id receiver, SEL selector, id command) {
         : 0;
 }
 
-static void YTKACEUserNextSender0(id receiver, SEL selector, id sender) {
+void YTKACENoteOverlayNextPress(void) {
     YTKACENoteUserNext(@"overlayNext");
-    if (OriginalUserNext[0] != NULL) {
-        ((void (*)(id, SEL, id))OriginalUserNext[0])(receiver, selector, sender);
-    }
 }
 
 static void YTKACEUserNextSender1(id receiver, SEL selector, id sender) {
@@ -321,9 +318,6 @@ void YTKACEInstallAutoplayHooks(void) {
     YTKACEInstallInstanceHook(@"UIApplication", @"sendEvent:",
                               (IMP)YTKACESendEvent, &OriginalSendEvent);
 
-    YTKACEInstallInstanceHook(
-        @"YTMainAppVideoPlayerOverlayViewController", @"didPressNext:",
-        (IMP)YTKACEUserNextSender0, &OriginalUserNext[0]);
     YTKACEInstallInstanceHook(
         @"YTMainAppControlsOverlayView", @"didPressNext:",
         (IMP)YTKACEUserNextSender1, &OriginalUserNext[1]);

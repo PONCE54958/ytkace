@@ -1331,7 +1331,6 @@ static void YTKACEApplySheetGlass(UIViewController *controller) {
             // Popover = Apple's own liquid glass popover. Keep its glass but
             // tint it for Dark/Custom so the style is respected.
             YTKACEApplyPopoverStyle(controller, target, container);
-            if (presented != nil && presented != target) YTKACEApplyPopoverStyle(controller, presented, nil);
             YTKACEDownloadLog(@"share", @"popover keeps system glass on %@ %.0fx%.0f style=%ld",
                               NSStringFromClass(target.class),
                               CGRectGetWidth(target.bounds), CGRectGetHeight(target.bounds),
@@ -1659,23 +1658,38 @@ static void YTKACERemovePanelGlass(UIView *sheet) {
     [[sheet viewWithTag:0x59544E] removeFromSuperview];
 }
 
+static const void *YTKACEPopoverOriginalBackgroundAssociation =
+    &YTKACEPopoverOriginalBackgroundAssociation;
+
+static void YTKACESavePopoverOriginalBackground(UIView *target) {
+    if (target == nil ||
+        objc_getAssociatedObject(target, YTKACEPopoverOriginalBackgroundAssociation) != nil) {
+        return;
+    }
+    id original = target.backgroundColor;
+    objc_setAssociatedObject(target, YTKACEPopoverOriginalBackgroundAssociation,
+                             original != nil ? original : (id)NSNull.null,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void YTKACERestorePopoverOriginalBackground(UIView *target) {
+    id saved = objc_getAssociatedObject(target, YTKACEPopoverOriginalBackgroundAssociation);
+    if (saved == nil) return;
+    target.backgroundColor = saved == NSNull.null ? nil : (UIColor *)saved;
+}
+
 // Style for the system popover that hosts UIActivityViewController. Apple's
-// glass stays in place (it already draws the Clear liquid glass the user likes);
-// Dark and Custom add their black tint to the existing system glass plus a
-// non-interactive tint layer between the glass and the content, so the sheet
-// changes with the chosen style without stacking a second glass on top.
+// glass stays in place and is never edited; Clear/Custom add the same frosted
+// material as YTKACE panels and Dark/Custom add a tint layer above the system
+// glass (or its direct-child container) but below the content.
 static void YTKACEApplyPopoverStyle(UIViewController *controller, UIView *target, UIView *container) {
     (void)controller;
     if (target == nil) return;
+    YTKACESavePopoverOriginalBackground(target);
     YTKACERemovePanelGlass(target);
-    if (container != nil) YTKACERemovePanelGlass(container);
+    if (container != nil && container != target) YTKACERemovePanelGlass(container);
+    YTKACERestorePopoverOriginalBackground(target);
     const NSInteger style = YTKACEPlayerGlassStyle();
-    // Frost keeps Apple's own popover glass untouched.
-    if (style == 0) return;
-    const BOOL wantsMaterial = style != 2;
-    CGFloat tint = 0.0;
-    if (style == 2) tint = 0.45;
-    else if (style == 3) tint = YTKACECustomTintAlpha();
 
     UIVisualEffectView *systemGlass = nil;
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:target];
@@ -1691,15 +1705,6 @@ static void YTKACEApplyPopoverStyle(UIViewController *controller, UIView *target
             if ([effectName containsString:@"Glass"] &&
                 CGRectGetWidth(view.bounds) >= CGRectGetWidth(target.bounds) * 0.45 &&
                 CGRectGetHeight(view.bounds) >= CGRectGetHeight(target.bounds) * 0.2) {
-                if (tint > 0.0) {
-                    UIVisualEffect *tinted = [effect copy];
-                    SEL tintSelector = NSSelectorFromString(@"setTintColor:");
-                    if ([tinted respondsToSelector:tintSelector]) {
-                        ((void (*)(id, SEL, id))objc_msgSend)(tinted, tintSelector,
-                                                              [UIColor colorWithWhite:0.0 alpha:tint]);
-                        ((UIVisualEffectView *)view).effect = tinted;
-                    }
-                }
                 systemGlass = (UIVisualEffectView *)view;
                 break;
             }
@@ -1708,12 +1713,14 @@ static void YTKACEApplyPopoverStyle(UIViewController *controller, UIView *target
     }
 
     const CGFloat radius = target.layer.cornerRadius > 0.0 ? target.layer.cornerRadius : 28.0;
-    UIView *anchor = (systemGlass != nil && systemGlass.superview == target) ? systemGlass : nil;
+    UIView *anchor = systemGlass;
+    while (anchor != nil && anchor.superview != target) anchor = anchor.superview;
+    UIView *insertAbove = anchor;
 
-    // Clear and Custom use the same frosted material as YTKACE panels, placed
-    // between the system glass and the content. Over a dark fullscreen video
-    // Apple's clear glass alone reads as black; this keeps it liquid.
-    if (wantsMaterial) {
+    BOOL materialAdded = NO;
+    BOOL tintAdded = NO;
+    CGFloat tintAlpha = 0.0;
+    if (style == 1 || style == 3) {
         UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:
             [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
         material.tag = 0x594D4154;
@@ -1723,33 +1730,40 @@ static void YTKACEApplyPopoverStyle(UIViewController *controller, UIView *target
         material.layer.cornerCurve = kCACornerCurveContinuous;
         material.layer.masksToBounds = YES;
         material.frame = target.bounds;
-        if (anchor != nil) [target insertSubview:material aboveSubview:anchor];
+        if (insertAbove != nil) [target insertSubview:material aboveSubview:insertAbove];
         else [target insertSubview:material atIndex:0];
-        anchor = material;
+        insertAbove = material;
+        materialAdded = YES;
     }
-
-    // Dark and Custom: black tint layer above the glass/material but below the
-    // popover content chrome, so text and rows stay crisp and untouched.
-    if (tint > 0.0) {
-        const NSInteger tintTag = 0x59544E;
-        UIView *tintView = [UIView new];
-        tintView.tag = tintTag;
-        tintView.userInteractionEnabled = NO;
-        tintView.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-            UIViewAutoresizingFlexibleHeight;
-        tintView.layer.cornerRadius = radius;
-        tintView.layer.cornerCurve = kCACornerCurveContinuous;
-        tintView.layer.masksToBounds = YES;
-        tintView.frame = target.bounds;
-        const CGFloat layerAlpha = style == 2 ? 0.34 : MIN(0.30, tint);
-        tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:layerAlpha];
-        if (anchor != nil) [target insertSubview:tintView aboveSubview:anchor];
-        else [target addSubview:tintView];
+    if (style == 2 || style == 3) {
+        tintAlpha = style == 2 ? 0.34 : MIN(0.30, YTKACECustomTintAlpha());
+        if (tintAlpha > 0.0) {
+            UIView *tintView = [UIView new];
+            tintView.tag = 0x59544E;
+            tintView.userInteractionEnabled = NO;
+            tintView.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+                UIViewAutoresizingFlexibleHeight;
+            tintView.layer.cornerRadius = radius;
+            tintView.layer.cornerCurve = kCACornerCurveContinuous;
+            tintView.layer.masksToBounds = YES;
+            tintView.frame = target.bounds;
+            tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:tintAlpha];
+            if (insertAbove != nil) [target insertSubview:tintView aboveSubview:insertAbove];
+            else [target insertSubview:tintView atIndex:0];
+            tintAdded = YES;
+        }
     }
     if (style == 2) {
         target.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
         target.layer.backgroundColor = NULL;
     }
+    YTKACEDownloadLog(@"share",
+        @"popover style=%ld target=%@ systemGlass=%@ anchor=%@ material=%d tint=%d/%.2f bg=%@",
+        (long)style, NSStringFromClass(target.class),
+        systemGlass == nil ? @"-" : NSStringFromClass(systemGlass.class),
+        anchor == nil ? @"-" : NSStringFromClass(anchor.class),
+        materialAdded, tintAdded, (double)tintAlpha,
+        target.backgroundColor == nil ? @"nil" : NSStringFromClass(target.backgroundColor.class));
 }
 
 // Every button in one of our sheets or popups gets the same tiny held-down

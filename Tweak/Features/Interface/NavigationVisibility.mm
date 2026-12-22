@@ -14,7 +14,6 @@ static IMP OriginalLogoViewLayout;
 static IMP OriginalHeaderLogoSetHidden;
 static IMP OriginalLogoViewSetHidden;
 static IMP OriginalYTImageSetHidden;
-static IMP OriginalQTMButtonLayout;
 static IMP OriginalQTMButtonSetHidden;
 static IMP OriginalQTMButtonSetIdentifier;
 static IMP OriginalQTMButtonDidMoveToWindow;
@@ -617,10 +616,8 @@ static void YTKACEApplyMinimizeButtonGlass(UIView *button) {
     glass.hidden = NO;
 }
 
-static void YTKACEQTMButtonLayout(UIView *receiver, SEL selector) {
-    if (OriginalQTMButtonLayout != NULL) {
-        ((void (*)(id, SEL))OriginalQTMButtonLayout)(receiver, selector);
-    }
+void YTKACEApplyQTMButtonNavigation(UIView *receiver) {
+    if (receiver == nil) return;
     NSString *key = YTKACEQTMButtonHideKey(receiver);
     if (key != nil) YTKACESetNavigationHidden(receiver, YTKACEFeatureEnabled(key));
     if (YTKACEFeatureEnabled(YTKACEOLEDKey) &&
@@ -792,10 +789,6 @@ void YTKACEInstallNavigationVisibilityHooks(void) {
                               @"setHidden:",
                               (IMP)YTKACELogoViewSetHidden,
                               &OriginalLogoViewSetHidden);
-    YTKACEInstallInstanceHook(@"YTQTMButton",
-                              @"layoutSubviews",
-                              (IMP)YTKACEQTMButtonLayout,
-                              &OriginalQTMButtonLayout);
     YTKACEInstallInstanceHook(@"YTQTMButton",
                               @"setHidden:",
                               (IMP)YTKACEQTMButtonSetHidden,

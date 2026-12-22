@@ -56,7 +56,8 @@ static BOOL YTKACEInstallHook(NSString *className,
 
     @synchronized (YTKACEHookLock()) {
         if ([YTKACEHookKeys() containsObject:key]) {
-            return YES;
+            YTKACEDownloadLog(@"hooks", @"duplicate hook ignored: %@", key);
+            return NO;
         }
 
         IMP original = method_getImplementation(method);
@@ -110,7 +111,8 @@ BOOL YTKACEAddInstanceMethod(NSString *className,
     NSString *key = [NSString stringWithFormat:@"%@|add|%@", className, selectorName];
     @synchronized (YTKACEHookLock()) {
         if ([YTKACEHookKeys() containsObject:key]) {
-            return YES;
+            YTKACEDownloadLog(@"hooks", @"duplicate method ignored: %@", key);
+            return NO;
         }
 
         BOOL added = class_addMethod(cls,

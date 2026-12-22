@@ -15,7 +15,6 @@ enum {
 };
 
 static IMP OriginalMakeContentModelForEntry;
-static IMP OriginalShouldDisplay;
 static IMP OriginalSetReels;
 static IMP OriginalInsertContentModel;
 static IMP OriginalInsertEndpoint;
@@ -86,9 +85,8 @@ static id YTKACEMakeContentModelForEntry(id receiver, SEL selector, id entry) {
         receiver, selector, entry);
 }
 
-static BOOL YTKACEShouldDisplay(id receiver, SEL selector) {
-    if (YTKACEFiltersModel(receiver)) return NO;
-    return ((BOOL (*)(id, SEL))OriginalShouldDisplay)(receiver, selector);
+BOOL YTKACEHideFilteredShortsModel(id model) {
+    return YTKACEFiltersModel(model);
 }
 
 static void YTKACESetReels(id receiver, SEL selector, NSOrderedSet *reels) {
@@ -127,10 +125,6 @@ void YTKACEInstallShortsFeedFilterHooks(void) {
                            @"makeContentModelForEntry:",
                            (IMP)YTKACEMakeContentModelForEntry,
                            &OriginalMakeContentModelForEntry);
-    YTKACEInstallInstanceHook(@"YTReelContentModel",
-                              @"shouldDisplay",
-                              (IMP)YTKACEShouldDisplay,
-                              &OriginalShouldDisplay);
     YTKACEInstallInstanceHook(@"YTReelDataSource",
                               @"setReels:",
                               (IMP)YTKACESetReels,

@@ -479,12 +479,13 @@ static BOOL YTKACEReelObjectLooksLikeAd(id object, NSUInteger depth) {
     return NO;
 }
 
+BOOL YTKACEHideFilteredShortsModel(id model);
+
 static BOOL YTKACEReelShouldDisplay(id receiver, SEL selector) {
     BOOL shouldDisplay = OriginalReelShouldDisplay == NULL ||
         ((BOOL (*)(id, SEL))OriginalReelShouldDisplay)(receiver, selector);
-    if (!shouldDisplay || !YTKACEFeatureEnabled(YTKACENoAdsKey)) {
-        return shouldDisplay;
-    }
+    if (!shouldDisplay || YTKACEHideFilteredShortsModel(receiver)) return NO;
+    if (!YTKACEFeatureEnabled(YTKACENoAdsKey)) return YES;
     if (YTKACEObjectValue(receiver, @"nonVideoContentModel") != nil) {
         return NO;
     }

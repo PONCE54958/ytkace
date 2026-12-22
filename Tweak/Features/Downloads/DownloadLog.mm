@@ -13,12 +13,44 @@ static char YTKACECrashPath[1024];
 
 static const NSUInteger YTKACEDownloadLogLimit = 512 * 1024;
 
+static void YTKACEExcludeLogFromBackup(NSURL *URL) {
+    if (URL == nil) return;
+    [URL setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+}
+
+static NSURL *YTKACELegacyLogsDirectory(void) {
+    NSURL *documents = [NSFileManager.defaultManager
+        URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    if (documents == nil) return nil;
+    return [[documents URLByAppendingPathComponent:@"YTKACE" isDirectory:YES]
+        URLByAppendingPathComponent:@"Logs" isDirectory:YES];
+}
+
+static void YTKACEMigrateLegacyLog(NSString *name, NSURL *directory) {
+    NSFileManager *manager = NSFileManager.defaultManager;
+    NSURL *legacyDirectory = YTKACELegacyLogsDirectory();
+    if (name.length == 0 || directory == nil || legacyDirectory == nil) return;
+    NSURL *legacy = [legacyDirectory URLByAppendingPathComponent:name];
+    NSURL *destination = [directory URLByAppendingPathComponent:name];
+    if (![manager fileExistsAtPath:legacy.path] ||
+        [manager fileExistsAtPath:destination.path]) {
+        return;
+    }
+    if ([manager moveItemAtURL:legacy toURL:destination error:nil]) {
+        YTKACEExcludeLogFromBackup(destination);
+        return;
+    }
+    if ([manager copyItemAtURL:legacy toURL:destination error:nil]) {
+        [manager removeItemAtURL:legacy error:nil];
+        YTKACEExcludeLogFromBackup(destination);
+    }
+}
+
 static NSURL *YTKACEDownloadLogURL(void) {
     static NSURL *cached = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        NSArray<NSNumber *> *candidates = @[@(NSDocumentDirectory),
-                                            @(NSApplicationSupportDirectory),
+        NSArray<NSNumber *> *candidates = @[@(NSApplicationSupportDirectory),
                                             @(NSCachesDirectory)];
         for (NSNumber *candidate in candidates) {
             NSURL *base = [NSFileManager.defaultManager
@@ -34,11 +66,15 @@ static NSURL *YTKACEDownloadLogURL(void) {
                                                              error:&error]) {
                 continue;
             }
+            YTKACEExcludeLogFromBackup(directory);
+            YTKACEMigrateLegacyLog(@"downloads.log", directory);
+            YTKACEMigrateLegacyLog(@"crash.log", directory);
             NSURL *probe = [directory URLByAppendingPathComponent:@"downloads.log"];
             if (![NSFileManager.defaultManager fileExistsAtPath:probe.path] &&
                 ![[NSData data] writeToURL:probe atomically:YES]) {
                 continue;
             }
+            YTKACEExcludeLogFromBackup(probe);
             cached = probe;
             break;
         }

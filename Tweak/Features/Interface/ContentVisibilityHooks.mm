@@ -9,6 +9,9 @@
 #import <objc/runtime.h>
 #import <stdatomic.h>
 
+void YTKACEApplySearchBarGlassLayout(UIView *receiver);
+void YTKACEPlayerGlassNodeLayout(UIView *receiver);
+
 static BOOL YTKACEShortsSuggestionPillHidden(void) {
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:@"YTKACE.Preference.Shorts.SuggestionPillHidden"];
     if (stored == nil) {
@@ -1253,6 +1256,7 @@ static void YTKACEFixedBarLayoutSubviews(UIView *receiver, SEL selector) {
     if (OriginalFixedBarLayout != NULL) {
         ((void (*)(id, SEL))OriginalFixedBarLayout)(receiver, selector);
     }
+    YTKACEPlayerGlassNodeLayout(receiver);
     CGFloat height = CGRectGetHeight(receiver.bounds);
     if (height < 36.0 || height > 68.0) return;
     NSArray<UIView *> *slots = receiver.subviews;
@@ -3755,6 +3759,7 @@ static void YTKACESearchViewLayout(id receiver, SEL selector) {
 
 static void YTKACESearchBarLayout(id receiver, SEL selector) {
     if (OriginalSearchBarLayout != NULL) ((void (*)(id, SEL))OriginalSearchBarLayout)(receiver, selector);
+    if ([receiver isKindOfClass:UIView.class]) YTKACEApplySearchBarGlassLayout((UIView *)receiver);
     if (!YTKACEVoiceSearchHidden()) return;
     SEL getter = NSSelectorFromString(@"voiceButton");
     id button = [receiver respondsToSelector:getter] ? ((id (*)(id, SEL))objc_msgSend)(receiver, getter) : nil;
@@ -4005,6 +4010,7 @@ static void YTKACEComboViewContentInset(UIView *receiver, SEL selector) {
 }
 
 void YTKACEInstallContentVisibilityHooks(void) {
+    YTKACEEnsureFixedBarHook();
     YTKACEInstallInstanceHook(@"YTHeaderContentComboView", @"updateCollectionViewContentInset",
                               (IMP)YTKACEComboViewContentInset, &OriginalComboViewContentInset);
     YTKACEInstallInstanceHook(@"YTHeaderContentComboViewController", @"updateCollectionViewInsetsIfNeeded",

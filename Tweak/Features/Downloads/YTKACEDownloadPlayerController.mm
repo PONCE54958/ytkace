@@ -851,22 +851,12 @@ static NSHashTable<AVPictureInPictureController *> *YTKACEAllPiPControllers(void
     return table;
 }
 
-static IMP YTKACEOrigPiPInitLayer;
-static IMP YTKACEOrigPiPInitSource;
+void YTKACETrackPiPController(id controller) {
+    if (controller != nil) [YTKACEAllPiPControllers() addObject:controller];
+}
+
 static IMP YTKACEOrigPiPSetAuto;
 static const void *YTKACELibraryControllerAssociation = &YTKACELibraryControllerAssociation;
-
-static id YTKACEPiPInitLayer(id self, SEL _cmd, id layer) {
-    id result = ((id (*)(id, SEL, id))YTKACEOrigPiPInitLayer)(self, _cmd, layer);
-    if (result != nil) [YTKACEAllPiPControllers() addObject:result];
-    return result;
-}
-
-static id YTKACEPiPInitSource(id self, SEL _cmd, id source) {
-    id result = ((id (*)(id, SEL, id))YTKACEOrigPiPInitSource)(self, _cmd, source);
-    if (result != nil) [YTKACEAllPiPControllers() addObject:result];
-    return result;
-}
 
 static BOOL YTKACELibraryClaimsPiP(void);
 static AVPictureInPictureController *YTKACELibraryPiPController(void);
@@ -905,10 +895,6 @@ static void YTKACEPiPSweepAutoStart(void) {
 }
 
 __attribute__((constructor)) static void YTKACEInstallPiPTracking(void) {
-    YTKACEInstallInstanceHook(@"AVPictureInPictureController", @"initWithPlayerLayer:",
-        (IMP)YTKACEPiPInitLayer, &YTKACEOrigPiPInitLayer);
-    YTKACEInstallInstanceHook(@"AVPictureInPictureController", @"initWithContentSource:",
-        (IMP)YTKACEPiPInitSource, &YTKACEOrigPiPInitSource);
     YTKACEInstallInstanceHook(@"AVPictureInPictureController",
         @"setCanStartPictureInPictureAutomaticallyFromInline:",
         (IMP)YTKACEPiPSetAuto, &YTKACEOrigPiPSetAuto);

@@ -1391,7 +1391,10 @@ static BOOL YTKACEQueueIsActive(void) {
     return YTKACEQueueIndexOfVideo(YTKACEQueueCurrentVideoID()) != NSNotFound;
 }
 
+void YTKACENoteOverlayNextPress(void);
+
 static void YTKACEQueueDidPressNext(id receiver, SEL selector, id sender) {
+    YTKACENoteOverlayNextPress();
     if (YTKACEQueueStep(1, YES)) {
         return;
     }

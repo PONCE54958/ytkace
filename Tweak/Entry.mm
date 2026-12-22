@@ -86,7 +86,6 @@ static void YTKACEInstallModules(void) {
     YTKACEInstallPostImageSaverHooks();
     YTKACEInstallNativeShareHooks();
     YTKACEInstallReturnDislikeHooks();
-    YTKACEInstallSettingsEntryHooks();
     YTKACEInstallNativeSettingsHooks();
     YTKACEInstallPlayerExtrasHooks();
     YTKACEWatchCopiedLinks();
@@ -97,7 +96,6 @@ static void YTKACEInstallModules(void) {
 __attribute__((constructor))
 static void YTKACEEntryPoint(void) {
     @autoreleasepool {
-        YTKACEClearDownloadLog();
         YTKACERegisterDefaults();
         YTKACEScheduleFirstLaunch();
         YTKACEInstallModules();

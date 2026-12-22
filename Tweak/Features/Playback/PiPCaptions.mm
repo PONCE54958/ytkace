@@ -10,6 +10,7 @@
 #import "../../Runtime/Hooking.h"
 #import "../../Runtime/Preferences.h"
 #import "../Downloads/DownloadLog.h"
+#import "../Downloads/YTKACEDownloadPlayerController.h"
 
 NSString * const YTKACEPiPCaptionsKey = @"YTKACE.Preference.Player.PiPCaptions";
 
@@ -303,12 +304,14 @@ static IMP YTKACEOrigPiPInitPlayerLayer, YTKACEOrigPiPInitContentSource;
 static id YTKACEPiPInitPlayerLayer(id self, SEL _cmd, id layer) {
     id controller = ((id (*)(id, SEL, id))YTKACEOrigPiPInitPlayerLayer)(self, _cmd, layer);
     YTKACEWatchPiPController(controller);
+    YTKACETrackPiPController(controller);
     return controller;
 }
 
 static id YTKACEPiPInitContentSource(id self, SEL _cmd, id source) {
     id controller = ((id (*)(id, SEL, id))YTKACEOrigPiPInitContentSource)(self, _cmd, source);
     YTKACEWatchPiPController(controller);
+    YTKACETrackPiPController(controller);
     return controller;
 }
 
@@ -316,6 +319,7 @@ static IMP YTKACEOrigPiPStart;
 
 static void YTKACEPiPStart(id self, SEL _cmd) {
     YTKACEWatchPiPController(self);
+    YTKACETrackPiPController(self);
     ((void (*)(id, SEL))YTKACEOrigPiPStart)(self, _cmd);
 }
 

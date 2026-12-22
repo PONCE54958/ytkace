@@ -8,6 +8,10 @@
 #import <objc/runtime.h>
 #import "../../UI/Notice.h"
 
+void YTKACEHideTopBarVoiceButton(UIView *buttons);
+void YTKACEApplySettingsEntryToRightButtons(UIView *receiver);
+void YTKACEApplySearchBarGlassLayout(UIView *receiver);
+
 static IMP OriginalTopMoveToWindow;
 static IMP OriginalTopMoveToSuperview;
 static IMP OriginalTopLayout;
@@ -1064,10 +1068,8 @@ static void YTKACEUpdateMultiSearch(UIView *field) {
     objc_setAssociatedObject(strip, YTKACESideButtonsAssociation, current, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static IMP OriginalSearchBarLayout;
-
-static void YTKACESearchBarLayout(UIView *receiver, SEL selector) {
-    if (OriginalSearchBarLayout != NULL) ((void (*)(id, SEL))OriginalSearchBarLayout)(receiver, selector);
+void YTKACEApplySearchBarGlassLayout(UIView *receiver) {
+    if (receiver == nil) return;
     if (!YTKACEGlassChromeEnabled() || CGRectIsEmpty(receiver.bounds)) {
         YTKACERemoveChromeGlass(receiver, YTKACESearchBarGlassAssociation);
         return;
@@ -1209,9 +1211,12 @@ static void YTKACETopMoveToWindow(UIView *receiver, SEL selector) {
 // YTKACE's playlist button); the pill is sized again on every layout so it
 // never keeps an old size.
 static void YTKACETopLayout(UIView *receiver, SEL selector) {
+    if (receiver != nil) YTKACEHideTopBarVoiceButton(receiver);
     if (selector != NULL && OriginalTopLayout != NULL) {
         ((void (*)(id, SEL))OriginalTopLayout)(receiver, selector);
     }
+    if (receiver != nil) YTKACEApplySettingsEntryToRightButtons(receiver);
+    if (!YTKACELiquidGlassAvailable()) return;
     static BOOL applying;
     if (receiver == nil || applying || receiver.window == nil) return;
     // Skip when neither the row nor YTKACE's button beside it moved.
@@ -1269,6 +1274,10 @@ static void YTKACETopMoveToSuperview(UIView *receiver, SEL selector) {
 }
 
 __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
+    // This hook also carries the Settings entry and navigation visibility on
+    // iOS versions without Liquid Glass, so install it before the glass guard.
+    YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"layoutSubviews",
+                              (IMP)YTKACETopLayout, &OriginalTopLayout);
     if (!YTKACELiquidGlassAvailable()) return;
     YTKACEInstallInstanceHook(@"YTLightweightQTMButton", @"setBackgroundColor:",
                               (IMP)YTKACEQTMSetBackground, &OriginalQTMSetBackground);
@@ -1284,8 +1293,6 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
                               (IMP)YTKACETopMoveToWindow, &OriginalTopMoveToWindow);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didMoveToSuperview",
                               (IMP)YTKACETopMoveToSuperview, &OriginalTopMoveToSuperview);
-    YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"layoutSubviews",
-                              (IMP)YTKACETopLayout, &OriginalTopLayout);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"pointInside:withEvent:",
                               (IMP)YTKACETopPointInside, &OriginalTopPointInside);
     YTKACEInstallInstanceHook(@"YTRightNavigationButtons", @"didAddSubview:",
@@ -1295,8 +1302,6 @@ __attribute__((constructor)) static void YTKACEInstallGlassChrome(void) {
     if (!YTKACEGlassChromeEnabled()) return;
     YTKACEInstallInstanceHook(@"YTMultiLineSearchBarView", @"layoutSubviews",
                                            (IMP)YTKACEMultiSearchLayout, &OriginalMultiSearchLayout);
-    YTKACEInstallInstanceHook(@"YTSearchBarView", @"layoutSubviews",
-                              (IMP)YTKACESearchBarLayout, &OriginalSearchBarLayout);
     YTKACEInstallInstanceHook(@"YTMultiLineSearchBarView", @"didMoveToWindow",
                               (IMP)YTKACEMultiSearchMoveToWindow, &OriginalMultiSearchMoveToWindow);
     YTKACEInstallInstanceHook(@"UIBarButtonItem", @"setHidesSharedBackground:",
