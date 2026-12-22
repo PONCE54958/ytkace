@@ -209,6 +209,18 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    // In fullscreen YouTube can lay the player out left-to-right in a right-to-left app; the
+    // sheet would take that from it, so it follows the app instead.
+    NSInteger direction = -1;
+    if (UIApplication.sharedApplication.userInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) {
+        direction = UITraitEnvironmentLayoutDirectionRightToLeft;
+    }
+    SEL traitOverrides = NSSelectorFromString(@"traitOverrides");
+    if (direction >= 0 && [self respondsToSelector:traitOverrides]) {
+        id overrides = ((id (*)(id, SEL))objc_msgSend)(self, traitOverrides);
+        SEL setDirection = NSSelectorFromString(@"setLayoutDirection:");
+        if ([overrides respondsToSelector:setDirection]) ((void (*)(id, SEL, NSInteger))objc_msgSend)(overrides, setDirection, direction);
+    }
     self.view.backgroundColor = UIColor.clearColor;
     UIScrollView *scroll = [UIScrollView new];
     scroll.alwaysBounceVertical = YES;
@@ -515,6 +527,7 @@ static BOOL YTKACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
 @property (nonatomic, copy) NSString *lastRows;
 @property (nonatomic) NSUInteger checks;
 @property (nonatomic) BOOL stopped;
+@property (nonatomic) BOOL hidePopoverFrame;
 - (void)step;
 @end
 
@@ -535,9 +548,14 @@ static BOOL YTKACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
     for (UIButton *row in rows) {
         CGFloat height = CGRectGetHeight(row.bounds);
         [shape appendFormat:@"%.0f,", height];
-        if (row != rows.firstObject && height < 44.0) loading = YES;
+        // Not loading: a row YouTube keeps hidden (Audio Track with one track, no height) or
+        // the short gap between groups (More's 9pt divider). Quality's rows are 42pt;
+        // Accounts' blank placeholders are 36pt.
+        if (row != rows.firstObject && height >= 20.0 && height < 40.0) loading = YES;
     }
     self.checks++;
+    // The system fades a popover's box in as it appears, undoing the hide; keep it hidden.
+    if (self.hidePopoverFrame && sheet != nil) YTKACESetPopoverFrameAlpha(sheet, 0.0);
     BOOL steady = self.lastRows != nil && [shape isEqualToString:self.lastRows] && !loading;
     if (sheet == nil || steady || self.checks >= 18) {
         self.stopped = YES;
@@ -665,6 +683,7 @@ static void YTKACEPresentController(UIViewController *receiver, SEL selector, UI
             YTKACEMenuSettleProbe *probe = [YTKACEMenuSettleProbe new];
             probe.sheet = controller;
             probe.build = build;
+            probe.hidePopoverFrame = isPopover;
             void (^shown)(void) = ^{ [probe step]; };
             ((void (*)(id, SEL, id, BOOL, id))OriginalPresentController)(receiver, selector, controller, NO, shown);
             if (isPopover) {
@@ -703,6 +722,19 @@ static void YTKACEDismissController(UIViewController *receiver, SEL selector, BO
 
 __attribute__((constructor)) static void YTKACEInstallNativeMenus(void) {
     if (!YTKACELiquidGlassAvailable()) return;
+    // YouTube can make every view left-to-right by default (Hebrew on some accounts). iOS's menus
+    // and our sheets then lay out left-to-right too, with the icons on the wrong side: inside them,
+    // views go back to following the language.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIApplication.sharedApplication.userInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionRightToLeft) return;
+        NSMutableArray<Class> *containers = [NSMutableArray arrayWithObject:YTKACERowSheetController.class];
+        Class menu = NSClassFromString(@"_UIContextMenuContainerView");
+        if (menu != Nil && [menu conformsToProtocol:@protocol(UIAppearanceContainer)]) [containers addObject:menu];
+        for (Class container in containers) {
+            [[UIView appearanceWhenContainedInInstancesOfClasses:@[container]]
+                setSemanticContentAttribute:UISemanticContentAttributeUnspecified];
+        }
+    });
     YTKACEInstallInstanceHook(@"UIViewController", @"presentViewController:animated:completion:",
                               (IMP)YTKACEPresentController, &OriginalPresentController);
     YTKACEInstallInstanceHook(@"YTEngagementPanelView", @"layoutSubviews",
