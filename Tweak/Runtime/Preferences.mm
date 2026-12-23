@@ -4,7 +4,6 @@
 
 #import <UIKit/UIKit.h>
 
-NSString * const YTKACEMasterEnabledKey = @"YTKACE.Preference.Enabled";
 NSString * const YTKACEOLEDKey = @"YTKACE.Preference.Appearance.OLED";
 NSString * const YTKACENoAdsKey = @"YTKACE.Preference.Ads.Blocking";
 NSString * const YTKACESponsorBlockKey = @"YTKACE.Preference.SponsorBlock.Enabled";
@@ -55,7 +54,6 @@ void YTKACERegisterDefaults(void) {
     BOOL hasPlacement = [YTKACEDefaults()
         objectForKey:@"YTKACE.Preference.Downloads.Placement"] != nil;
     [YTKACEDefaults() registerDefaults:@{
-        YTKACEMasterEnabledKey: @YES,
         YTKACENoAdsKey: @YES,
         @"YTKACE.Preference.Tabs.DuoNativeBar": @NO,
         @"YTKACE.Preference.Player.DuoDeskSplit": @NO,
@@ -249,7 +247,6 @@ void YTKACERegisterDefaults(void) {
                                    forKey:@"YTKACE.Preference.Gestures.RightAction"];
         }
     }
-    [YTKACEDefaults() setBool:YES forKey:YTKACEMasterEnabledKey];
     if ([YTKACEDefaults() objectForKey:@"YTKACE.Preference.Shorts.ProductsHidden"] != nil) {
         if ([YTKACEDefaults() boolForKey:@"YTKACE.Preference.Shorts.ProductsHidden"]) {
             [YTKACEDefaults() setBool:YES
@@ -286,12 +283,8 @@ BOOL YTKACEDownloadsEnabled(void) {
     return YTKACEDownloadPlacement() != 0;
 }
 
-BOOL YTKACEMasterEnabled(void) {
-    return YES;
-}
-
 BOOL YTKACEFeatureEnabled(NSString *key) {
-    if (!YTKACEMasterEnabled() || key.length == 0) {
+    if (key.length == 0) {
         return NO;
     }
     return [YTKACEDefaults() boolForKey:key];
@@ -344,10 +337,6 @@ UIColor *YTKACEInterfaceSurfaceColor(UITraitCollection *traits) {
 }
 
 BOOL YTKACESponsorBlockEnabled(void) {
-    if (!YTKACEMasterEnabled()) {
-        return NO;
-    }
-
     return [YTKACEDefaults() boolForKey:YTKACESponsorBlockKey];
 }
 
@@ -356,11 +345,6 @@ void YTKACESetPreference(NSString *key, BOOL enabled) {
         return;
     }
 
-    if ([key isEqualToString:YTKACEMasterEnabledKey]) {
-        [YTKACEDefaults() setBool:YES forKey:key];
-        YTKACEAnnouncePreferenceChange(key);
-        return;
-    }
     [YTKACEDefaults() setBool:enabled forKey:key];
     YTKACEAnnouncePreferenceChange(key);
 }

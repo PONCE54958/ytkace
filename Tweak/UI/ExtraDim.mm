@@ -75,7 +75,7 @@ static UIWindowScene *YTKACEActiveScene(void) {
 }
 
 static void YTKACEUpdateExtraDim(void) {
-    double percent = YTKACEMasterEnabled() ? [YTKACEPreferenceObject(YTKACEExtraDimKey) doubleValue] : 0.0;
+    double percent = [YTKACEPreferenceObject(YTKACEExtraDimKey) doubleValue];
     CGFloat alpha = (CGFloat)MAX(0.0, MIN(85.0, percent)) / 100.0;
     if (alpha <= 0.001) {
         YTKACEDimWindow.hidden = YES;

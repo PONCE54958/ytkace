@@ -77,8 +77,7 @@ static void YTKACEWhatsNewPresent(NSString *notes, NSInteger attempt) {
 }
 
 static void YTKACEFetchWhatsNew(void) {
-    if (!YTKACEMasterEnabled() || !YTKACEFeatureEnabled(YTKACEWhatsNewEnabledKey) ||
-        YTKACEWhatsNewRunning) return;
+    if (!YTKACEFeatureEnabled(YTKACEWhatsNewEnabledKey) || YTKACEWhatsNewRunning) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *shown = [defaults stringForKey:YTKACEWhatsNewBuildKey];
     if (YTKACEBuild.length == 0 || [shown isEqualToString:YTKACEBuild]) return;

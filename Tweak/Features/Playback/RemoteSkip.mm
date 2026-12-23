@@ -12,7 +12,6 @@ static IMP OriginalRemoteSetEnabled;
 static BOOL YTKACERemoteTargetsAdded;
 
 static NSInteger YTKACERemoteSkipInterval(void) {
-    if (!YTKACEMasterEnabled()) return 0;
     NSInteger value = [YTKACEPreferenceObject(YTKACERemoteSkipKey) integerValue];
     return value > 0 ? value : 0;
 }

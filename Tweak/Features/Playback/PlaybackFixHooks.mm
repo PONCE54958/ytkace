@@ -51,7 +51,6 @@ static IMP OriginalSeekToTime;
 static IMP OriginalHandleError;
 
 NSInteger YTKACEPlaybackFixMode(void) {
-    if (!YTKACEMasterEnabled()) return 0;
     id stored = YTKACEPreferenceObject(@"YTKACE.Preference.Playback.FixMode");
     if ([stored respondsToSelector:@selector(integerValue)]) {
         const NSInteger mode = [stored integerValue];

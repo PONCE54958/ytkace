@@ -2038,7 +2038,8 @@ static BOOL YTKACECanForceOrientation(void) {
     // clear glass, fall through to the effect view below so the choice shows.
     const NSInteger glassStyle = YTKACEPlayerGlassStyle();
     SEL glassSelector = NSSelectorFromString(@"glassButtonConfiguration");
-    if (glassStyle == 0 && [UIButtonConfiguration respondsToSelector:glassSelector]) {
+    if (glassStyle == YTKACEGlassStyleFrost &&
+        [UIButtonConfiguration respondsToSelector:glassSelector]) {
         UIButtonConfiguration *configuration =
             ((id (*)(id, SEL))objc_msgSend)(UIButtonConfiguration.class, glassSelector);
         configuration.image = [button imageForState:UIControlStateNormal];

@@ -2586,7 +2586,7 @@ static void YTKACEDialogActionLayout(UIButton *receiver, SEL selector) {
 }
 
 static void YTKACEAddMenuRows(id sheet, UIView *source) {
-    if (!YTKACEMasterEnabled() || !YTKACEInFullscreenBar(source)) return;
+    if (!YTKACEInFullscreenBar(source)) return;
     if (objc_getAssociatedObject(sheet, &YTKACEMenuRowsAddedKey) != nil) return;
     objc_setAssociatedObject(sheet, &YTKACEMenuRowsAddedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     Class actionClass = NSClassFromString(@"YTActionSheetAction");

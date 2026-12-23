@@ -1037,7 +1037,7 @@ static NSData *YTKACEWithoutProducts(NSData *data, NSString *source) {
 
 static NSData *YTKACERewrittenResponse(NSData *data) {
     static const char marker[] = "id.video.like.button";
-    if (data.length == 0 || !YTKACEFeatureEnabled(@"YTKACE.Preference.Enabled")) return data;
+    if (data.length == 0) return data;
     data = YTKACEWithoutProducts(data, @"watch");
     NSArray *order = YTKACEPreferenceObject(@"YTKACE.Preference.ActionBar.Order");
     if (![order isKindOfClass:NSArray.class]) order = @[];
@@ -1086,12 +1086,12 @@ static id YTKACEWatchNextInit(id receiver, SEL selector, NSData *data, id regist
 }
 
 static id YTKACESearchInit(id receiver, SEL selector, NSData *data, id registry, NSError **error) {
-    if (YTKACEFeatureEnabled(@"YTKACE.Preference.Enabled")) data = YTKACEWithoutProducts(data, @"search");
+    data = YTKACEWithoutProducts(data, @"search");
     return ((id (*)(id, SEL, id, id, NSError **))OriginalSearchInit)(receiver, selector, data, registry, error);
 }
 
 static id YTKACEBrowseInit(id receiver, SEL selector, NSData *data, id registry, NSError **error) {
-    if (YTKACEFeatureEnabled(@"YTKACE.Preference.Enabled")) data = YTKACEWithoutProducts(data, @"browse");
+    data = YTKACEWithoutProducts(data, @"browse");
     return ((id (*)(id, SEL, id, id, NSError **))OriginalBrowseInit)(receiver, selector, data, registry, error);
 }
 

@@ -697,13 +697,6 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
     }
 }
 
-- (void)masterChanged:(UISwitch *)sender {
-    (void)sender;
-    YTKACESetPreference(YTKACEMasterEnabledKey, YES);
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
-                 withRowAnimation:UITableViewRowAnimationNone];
-}
-
 - (void)applySettings {
     [NSUserDefaults.standardUserDefaults synchronize];
     [NSNotificationCenter.defaultCenter postNotificationName:@"YTKACEPreferencesDidChange"

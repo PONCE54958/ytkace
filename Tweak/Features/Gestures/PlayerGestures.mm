@@ -265,7 +265,6 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other 
         if (screen.height > 0.0 && screen.width <= screen.height) return NO;
     }
     if ([self isEdgePan:gestureRecognizer]) {
-        if (!YTKACEMasterEnabled()) return NO;
         UIView *view = gestureRecognizer.view;
         NSInteger surface = [objc_getAssociatedObject(
             gestureRecognizer, YTKACEGestureSurfaceAssociation) integerValue];

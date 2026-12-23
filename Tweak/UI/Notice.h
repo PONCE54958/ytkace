@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import "GlassRecipe.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -8,19 +9,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT void YTKACEShowNotice(NSString *message);
 FOUNDATION_EXPORT BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark);
-// The exact glass iOS uses on its own sheets (Settings, Sleep Timer, Share).
-#ifdef __cplusplus
-extern "C" {
-#endif
-FOUNDATION_EXPORT UIVisualEffect *YTKACESheetGlassEffect(void);
-FOUNDATION_EXPORT UIVisualEffect *YTKACEGlassEffect(void);
-FOUNDATION_EXPORT UIVisualEffect *YTKACEGlassEffectForStyle(NSInteger style);
-FOUNDATION_EXPORT BOOL YTKACEGlassWantsMaterial(void);
-FOUNDATION_EXPORT CGFloat YTKACEGlassMaterialAlpha(void);
-FOUNDATION_EXPORT UIVisualEffect *YTKACEPlayerControlGlassEffect(void);
-#ifdef __cplusplus
-}
-#endif
 FOUNDATION_EXPORT BOOL YTKACEShowYouTubeDialog(NSString *title,
                                                 NSString *message);
 FOUNDATION_EXPORT BOOL YTKACEShowYouTubeConfirmation(

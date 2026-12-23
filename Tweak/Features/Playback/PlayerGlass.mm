@@ -164,7 +164,7 @@ static void YTKACERefreshWrapEffect(UIVisualEffectView *wrap) {
     if (wrap == nil) return;
     const NSInteger style = YTKACEPlayerGlassStyle();
     NSNumber *usedStyle = objc_getAssociatedObject(wrap, YTKACEPlayerWrapStyleAssociation);
-    if (usedStyle != nil && usedStyle.integerValue == style && style != 3) return;
+    if (usedStyle != nil && usedStyle.integerValue == style && style != YTKACEGlassStyleCustom) return;
     UIVisualEffect *effect = YTKACEPlayerGlassEffect(YES);
     if (effect != nil) wrap.effect = effect;
     objc_setAssociatedObject(wrap, YTKACEPlayerWrapStyleAssociation, @(style),
@@ -649,7 +649,7 @@ static void YTKACEApplyFrostedGlass(UIView *receiver) {
         objc_setAssociatedObject(receiver, YTKACEPlayerGlassStyleAssociation, @(style),
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         YTKACETrackPlayerGlass(glass, NO);
-    } else if (style == 3) {
+    } else if (style == YTKACEGlassStyleCustom) {
         UIVisualEffect *current = YTKACEPlayerGlassEffect(NO);
         if (current != nil) glass.effect = current;
     }

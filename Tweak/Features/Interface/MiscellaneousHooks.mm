@@ -233,7 +233,6 @@ static BOOL YTKACEAgeValue(id receiver, SEL selector) {
 }
 
 NSInteger YTKACECaptionsMode(void) {
-    if (!YTKACEMasterEnabled()) return 0;
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:@"YTKACE.Preference.Playback.CaptionsMode"];
     if ([stored respondsToSelector:@selector(integerValue)]) return MAX(0, MIN(2, [stored integerValue]));
     if (YTKACEFeatureEnabled(@"YTKACE.Preference.Playback.CaptionsDisabled")) return 2;

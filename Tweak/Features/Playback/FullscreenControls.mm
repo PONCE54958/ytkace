@@ -21,8 +21,6 @@ static IMP OriginalRequestFullscreenGeometry;
 static IMP OriginalCompleteFullscreenPresentation;
 
 static UIInterfaceOrientation YTKACEPreferredFullscreenOrientation(void) {
-    if (!YTKACEMasterEnabled()) return UIInterfaceOrientationUnknown;
-
     id value = YTKACEPreferenceObject(YTKACEFullscreenOrientationKey);
     if ([value isEqual:@(YTKACEFullscreenOrientationLeft)]) return UIInterfaceOrientationLandscapeLeft;
     if ([value isEqual:@(YTKACEFullscreenOrientationRight)]) return UIInterfaceOrientationLandscapeRight;

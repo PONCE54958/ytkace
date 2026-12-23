@@ -9,6 +9,7 @@ qué pregunta y cuál es el siguiente paso real.
 | Documento | Contesta |
 |---|---|
 | **[GLASS_UI_AUDIT.md](GLASS_UI_AUDIT.md)** | Qué de las referencias de UI de vidrio aplica aquí, qué **ya está hecho** (con `file:line`) y qué queda. Empieza por aquí: evita repetir trabajo. |
+| **[GLASS_MATRIX.md](GLASS_MATRIX.md)** | La receta exacta por superficie y estilo: capas, orden, tags, constantes y dónde vive cada una. Se usa para detectar una superficie que se sale de la receta. |
 | **[GLASS_MOTION_RULES.md](GLASS_MOTION_RULES.md)** | Los tiempos de interacción: 90 ms y escala 0,985 al pulsar, 140 ms al pasar el ratón (solo iPad), 120/80 ms en iconos. Y lo que **no** se copia (radios y tipografía de macOS). |
 | **[TASKS/glass-motion-buttons.md](TASKS/glass-motion-buttons.md)** | La tarea abierta de los tiempos: 90 ms y 0,985 al pulsar los botones de vidrio, dónde se engancha una sola vez, qué no se toca y cómo se comprueba en el teléfono (cinco fotogramas a 60 fps). |
 | **[TASKS/glass-overlay-audit.md](TASKS/glass-overlay-audit.md)** | La tarea abierta: los números de overlay (16 pt a la ventana, 8 pt al disparador, voltear → desplazar → limitar), las cinco superficies y los cinco casos que hay que provocar. **Su estado vive en la tabla de resultados de `GLASS_UI_AUDIT.md`.** |
@@ -28,6 +29,7 @@ qué pregunta y cuál es el siguiente paso real.
 |---|---|
 | **[FEATURE_MATRIX.md](FEATURE_MATRIX.md)** | Qué hace cada función, pieza por pieza. |
 | **[COMPATIBILITY.md](COMPATIBILITY.md)** | Con qué versiones de iOS y de YouTube funciona. |
+| **[PRIVACY.md](PRIVACY.md)** | Qué se guarda en el dispositivo: registro de diagnóstico, logs excluidos de backup y captura de crashes solo con Debug logs. |
 
 ## Las reglas que no están escritas en ningún otro sitio
 

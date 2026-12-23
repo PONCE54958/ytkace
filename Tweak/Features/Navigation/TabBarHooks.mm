@@ -220,8 +220,7 @@ static NSString *YTKACEBrowseIdentifier(UIViewController *controller) {
 }
 
 static void YTKACEAttachDownloads(UIViewController *controller) {
-    if (!YTKACEMasterEnabled() ||
-        ![YTKACEBrowseIdentifier(controller) isEqualToString:YTKACEPivotIdentifier] ||
+    if (![YTKACEBrowseIdentifier(controller) isEqualToString:YTKACEPivotIdentifier] ||
         objc_getAssociatedObject(controller, YTKACEDownloadsAssociation) != nil) {
         return;
     }
@@ -722,7 +721,7 @@ static void YTKACESetPivotRenderer(id receiver, SEL selector, id renderer) {
                     BOOL duplicate = hasDownloadTab;
                     hasDownloadTab = YES;
                     YTKACENoteStartupIdentifier(@"ytkace", candidate);
-                    if (!duplicate && YTKACEMasterEnabled() &&
+                    if (!duplicate &&
                         ![NSUserDefaults.standardUserDefaults boolForKey:@"YTKACE.Preference.Tabs.Hidden.YTKACETab"]) {
                         [filtered addObject:candidate];
                     }
@@ -730,14 +729,12 @@ static void YTKACESetPivotRenderer(id receiver, SEL selector, id renderer) {
                 }
                 NSString *hideKey = YTKACEHideKeyForToken(token);
                 YTKACENoteStartupIdentifier(YTKACECanonicalTabToken(token), candidate);
-                if (YTKACEMasterEnabled() && hideKey != nil &&
+                if (hideKey != nil &&
                     [NSUserDefaults.standardUserDefaults boolForKey:hideKey]) {
                     continue;
                 }
-                if (YTKACEMasterEnabled()) {
-                    candidate = YTKACELabeledTab(candidate);
-                    YTKACEApplyTabName(candidate, token);
-                }
+                candidate = YTKACELabeledTab(candidate);
+                YTKACEApplyTabName(candidate, token);
                 [filtered addObject:candidate];
             }
 
@@ -812,7 +809,7 @@ static void YTKACESetPivotRenderer(id receiver, SEL selector, id renderer) {
                 }
             }
 
-            if (YTKACEMasterEnabled() && !hasDownloadTab &&
+            if (!hasDownloadTab &&
                 ![NSUserDefaults.standardUserDefaults boolForKey:@"YTKACE.Preference.Tabs.Hidden.YTKACETab"]) {
                 id downloadItem = YTKACEMakePivotItem();
                 if (downloadItem != nil) {
@@ -821,17 +818,15 @@ static void YTKACESetPivotRenderer(id receiver, SEL selector, id renderer) {
                 }
             }
 
-            if (YTKACEMasterEnabled()) {
-                for (id item in filtered) {
-                    if (![YTKACECanonicalTabToken(YTKACETabToken(item)) isEqualToString:@"create"]) {
-                        YTKACEFillEmptyTabTitle(item);
-                    }
+            for (id item in filtered) {
+                if (![YTKACECanonicalTabToken(YTKACETabToken(item)) isEqualToString:@"create"]) {
+                    YTKACEFillEmptyTabTitle(item);
                 }
             }
 
             NSArray *order =
                 [NSUserDefaults.standardUserDefaults arrayForKey:@"YTKACE.Preference.Tabs.Order"];
-            if (YTKACEMasterEnabled() && order.count != 0) {
+            if (order.count != 0) {
                 [filtered sortUsingComparator:^NSComparisonResult(id left, id right) {
                     NSInteger leftIndex =
                         YTKACETabOrderIndex(YTKACETabToken(left), order);
@@ -4180,7 +4175,7 @@ NSInteger YTKACEFrostedTabBarMode(void) {
 static IMP OriginalFrostedPermitted;
 
 static BOOL YTKACEFrostedPermitted(id receiver, SEL selector) {
-    NSInteger mode = YTKACEMasterEnabled() ? YTKACEFrostedTabBarMode() : 0;
+    NSInteger mode = YTKACEFrostedTabBarMode();
     if (YTKACELiquidGlassAvailable() && YTKACETabBarOwnGlass()) return YES;
     if (mode == 1) return YES;
     if (mode == 2) return NO;
@@ -4250,7 +4245,7 @@ static void YTKACEApplyPivotBarBackgroundInner(UIView *receiver) {
     if (YTKACEApplyPivotBarGlass(receiver, blur)) return;
     BOOL applied = [objc_getAssociatedObject(
         receiver, YTKACEPivotBarSolidAssociation) boolValue];
-    if (!YTKACEMasterEnabled() || YTKACEFrostedTabBarMode() != 2) {
+    if (YTKACEFrostedTabBarMode() != 2) {
         if (!applied) return;
         blur.hidden = NO;
         receiver.backgroundColor = UIColor.clearColor;
@@ -4345,8 +4340,7 @@ static NSString *YTKACEStartupPivotIdentifier(NSString *token) {
 static NSString *YTKACEWantedStartupPivot(void) {
     NSString *identifier = YTKACEStartupPivotIdentifier(YTKACEStartupTabToken());
     if (identifier.length != 0) return identifier;
-    if (YTKACEMasterEnabled() &&
-        [NSUserDefaults.standardUserDefaults boolForKey:@"YTKACE.Preference.Tabs.Hidden.Home"] &&
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"YTKACE.Preference.Tabs.Hidden.Home"] &&
         YTKACEFirstVisiblePivot.length != 0 && ![YTKACEFirstVisiblePivot isEqualToString:@"FEwhat_to_watch"]) {
         return YTKACEFirstVisiblePivot;
     }

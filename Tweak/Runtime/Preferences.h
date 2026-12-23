@@ -4,7 +4,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-FOUNDATION_EXPORT NSString * const YTKACEMasterEnabledKey;
 FOUNDATION_EXPORT NSString * const YTKACEOLEDKey;
 FOUNDATION_EXPORT NSString * const YTKACENoAdsKey;
 FOUNDATION_EXPORT NSString * const YTKACESponsorBlockKey;
@@ -25,7 +24,6 @@ typedef NS_ENUM(NSInteger, YTKACEFullscreenOrientation) {
 };
 
 FOUNDATION_EXPORT void YTKACERegisterDefaults(void);
-FOUNDATION_EXPORT BOOL YTKACEMasterEnabled(void);
 FOUNDATION_EXPORT BOOL YTKACEFeatureEnabled(NSString *key);
 FOUNDATION_EXPORT BOOL YTKACEDownloadsEnabled(void);
 FOUNDATION_EXPORT NSInteger YTKACEDownloadPlacement(void);

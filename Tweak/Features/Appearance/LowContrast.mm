@@ -70,7 +70,6 @@ static void YTKACEPivotBarMoveToWindow(UIView *receiver, SEL selector) {
 
 // 0 off, 1 gray, 2 custom color.
 static NSInteger YTKACELowContrastMode(void) {
-    if (!YTKACEMasterEnabled()) return 0;
     NSInteger mode = [YTKACEPreferenceObject(YTKACELowContrastModeKey) integerValue];
     return mode >= 0 && mode <= 2 ? mode : 0;
 }

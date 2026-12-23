@@ -15,7 +15,6 @@ static const void *YTKACESeekAppliedImageAssociation = &YTKACESeekAppliedImageAs
 static NSMutableDictionary<NSString *, NSValue *> *YTKACESeekOriginals;
 
 NSInteger YTKACEPreviousNextSeekSeconds(void) {
-    if (!YTKACEMasterEnabled()) return 0;
     const NSInteger seconds = [YTKACEPreferenceObject(YTKACEPreviousNextSeekKey) integerValue];
     return seconds == 5 || seconds == 10 || seconds == 15 || seconds == 30 ? seconds : 0;
 }

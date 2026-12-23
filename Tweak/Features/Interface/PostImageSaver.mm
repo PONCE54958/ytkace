@@ -242,7 +242,7 @@ static NSString *YTKACENodeText(id node, NSUInteger depth) {
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
-    if (!YTKACEMasterEnabled() || ![YTKACEPreferenceObject(YTKACEPostCopyTextKey) boolValue]) return NO;
+    if (![YTKACEPreferenceObject(YTKACEPostCopyTextKey) boolValue]) return NO;
     UIView *window = gesture.view;
     UIView *cell = [window hitTest:[gesture locationInView:window] withEvent:nil];
     while (cell != nil && ![NSStringFromClass(cell.class) isEqualToString:@"_ASCollectionViewCell"]) cell = cell.superview;
@@ -288,7 +288,7 @@ static NSString *YTKACENodeText(id node, NSUInteger depth) {
 static YTKACEPostCopyHandler *YTKACEPostCopy;
 
 static void YTKACEAttachPostCopyGestures(void) {
-    if (!YTKACEMasterEnabled() || ![YTKACEPreferenceObject(YTKACEPostCopyTextKey) boolValue]) return;
+    if (![YTKACEPreferenceObject(YTKACEPostCopyTextKey) boolValue]) return;
     if (YTKACEPostCopy == nil) YTKACEPostCopy = [YTKACEPostCopyHandler new];
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;

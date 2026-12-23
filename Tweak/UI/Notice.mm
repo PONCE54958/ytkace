@@ -40,16 +40,13 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     // Frost keeps the frosted material of the Settings toast. Clear is Apple's
     // thin glass and Dark is the tinted glass, so neither paints a material or
     // a separate scrim on top of the effect.
-    static const NSInteger materialTag = 0x594D4154;
-    static const NSInteger scrimTag = 0x59544B;
-    [[view viewWithTag:scrimTag] removeFromSuperview];
-    UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:materialTag];
+    [[view viewWithTag:YTKACEBackdropScrimTag] removeFromSuperview];
+    UIVisualEffectView *material = (UIVisualEffectView *)[view viewWithTag:YTKACEMaterialViewTag];
     const CGFloat materialAlpha = YTKACEGlassMaterialAlpha();
     if (materialAlpha > 0.0) {
         if (material == nil) {
-            material = [[UIVisualEffectView alloc] initWithEffect:
-                [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
-            material.tag = materialTag;
+            material = [[UIVisualEffectView alloc] initWithEffect:YTKACEPanelMaterialEffect()];
+            material.tag = YTKACEMaterialViewTag;
             material.userInteractionEnabled = NO;
             material.translatesAutoresizingMaskIntoConstraints = NO;
             material.layer.cornerCurve = kCACornerCurveContinuous;
@@ -74,8 +71,8 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     // Dark is glass without the frosted material. The panel itself carries the
     // black tone (never a blur), so toasts and popups look like the Dark
     // sheets instead of a light blurred card.
-    if (YTKACEPlayerGlassStyle() == 2) {
-        view.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.34];
+    if (YTKACEPlayerGlassStyle() == YTKACEGlassStyleDark) {
+        view.backgroundColor = YTKACEPanelBackgroundColorForStyle(YTKACEPlayerGlassStyle());
         view.layer.backgroundColor = NULL;
     } else {
         view.backgroundColor = UIColor.clearColor;
@@ -178,7 +175,7 @@ BOOL YTKACEShowGlassPanel(NSString *title,
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // Same as the player settings sheet: the glass blurs the app behind it.
     // A heavy dim turned the popup into a flat dark card instead of glass.
-    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:YTKACEPlayerGlassStyle() == 2 ? 0.5 : 0.16];
+    overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:YTKACEPlayerGlassStyle() == YTKACEGlassStyleDark ? 0.5 : 0.16];
     [window addSubview:overlay];
 
     const CGFloat width = MIN(360.0, CGRectGetWidth(window.bounds) - 36.0);
@@ -209,12 +206,13 @@ BOOL YTKACEShowGlassPanel(NSString *title,
         UIViewAutoresizingFlexibleTopMargin |
         UIViewAutoresizingFlexibleBottomMargin;
     [overlay addSubview:panel];
-    if (YTKACEApplyGlassBackground(panel, YES) && YTKACEPlayerGlassStyle() != 2) {
+    if (YTKACEApplyGlassBackground(panel, YES) &&
+        YTKACEPlayerGlassStyle() != YTKACEGlassStyleDark) {
         // Frost, Clear and Custom glass can sit over bright video while the
         // notes use white text. Keep a dark scrim under the labels so they
         // stay readable; Dark already carries its own black glass tone.
         UIView *scrim = [UIView new];
-        scrim.tag = 0x594E5343;
+        scrim.tag = YTKACEContrastScrimTag;
         scrim.userInteractionEnabled = NO;
         scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.40];
         scrim.frame = panel.bounds;

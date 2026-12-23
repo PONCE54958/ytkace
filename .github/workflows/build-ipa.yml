@@ -141,7 +141,7 @@ jobs:
           changes=""
           if [[ -n "$previous" ]]; then
             changes="$(git log --pretty=format:'- %s' "$previous..HEAD" \
-              | grep -v '^Update SideStore source after IPA build$' | head -40 || true)"
+              | grep -v '^- Update SideStore source after IPA build$' | head -40 || true)"
           fi
           if [[ -z "$changes" ]]; then
             changes="- Mejoras y correcciones."

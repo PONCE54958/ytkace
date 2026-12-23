@@ -38,7 +38,7 @@ static void YTKACEShowUpdateAlert(NSString *latest, NSURL *page, NSInteger attem
 }
 
 static void YTKACECheckForUpdate(void) {
-    if (!YTKACEMasterEnabled() || !YTKACEFeatureEnabled(YTKACEUpdateAlertsKey) || YTKACEUpdateCheckRunning) return;
+    if (!YTKACEFeatureEnabled(YTKACEUpdateAlertsKey) || YTKACEUpdateCheckRunning) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSDate *last = [defaults objectForKey:YTKACEUpdateLastCheckKey];
     if ([last isKindOfClass:NSDate.class] && -last.timeIntervalSinceNow < YTKACEUpdateCheckInterval) return;

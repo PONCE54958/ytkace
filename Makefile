@@ -13,6 +13,7 @@ YTKACE_FILES = \
 	Tweak/Runtime/Preferences.mm \
 	Tweak/Runtime/Localization.mm \
 	Tweak/UI/Assets.mm \
+	Tweak/UI/GlassRecipe.mm \
 	Tweak/UI/Notice.mm \
 	Tweak/UI/OverlayButtonHost.mm \
 	Tweak/UI/OverlayButtonLayout.mm \
@@ -101,6 +102,9 @@ YTKACE_FILES = \
 	Tweak/Features/Playback/DuoStatusBar.mm \
 	Tweak/Features/Navigation/GlassChrome.mm \
 	Tweak/Features/Navigation/GlassSheets.mm \
+	Tweak/Features/Navigation/GlassSheetsNative.mm \
+	Tweak/Features/Navigation/GlassSheetsMenus.mm \
+	Tweak/Features/Navigation/GlassSheetsRowSheet.mm \
 	Tweak/Features/Playback/PlayerGlass.mm \
 	Tweak/Features/Navigation/NavigationBehaviorHooks.mm \
 	Tweak/Features/Gestures/PlayerGestures.mm \

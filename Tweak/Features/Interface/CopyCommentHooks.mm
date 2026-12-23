@@ -204,7 +204,7 @@ static NSString *YTKACECommentTextForView(UIView *view) {
 }
 
 - (void)handleCopyComment:(UILongPressGestureRecognizer *)gesture {
-    if (gesture.state != UIGestureRecognizerStateBegan || !YTKACEMasterEnabled()) {
+    if (gesture.state != UIGestureRecognizerStateBegan) {
         return;
     }
     UIView *view = gesture.view;

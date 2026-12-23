@@ -91,8 +91,7 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
         [self.layer addSublayer:layer];
     }
 
-    _material = [[UIVisualEffectView alloc] initWithEffect:
-        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    _material = [[UIVisualEffectView alloc] initWithEffect:YTKACEPanelMaterialEffect()];
     _material.userInteractionEnabled = NO;
     _material.clipsToBounds = YES;
     [self addSubview:_material];
@@ -159,7 +158,7 @@ static const void *YTKACEGlassPreviewAssociation = &YTKACEGlassPreviewAssociatio
     // through the glass and it reads as liquid.
     self.material.alpha = 0.0;
     self.material.hidden = YES;
-    self.glass.effect = YTKACEGlassEffectForStyle(3);
+    self.glass.effect = YTKACEGlassEffectForStyle(YTKACEGlassStyleCustom);
     [self setNeedsLayout];
 }
 

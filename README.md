@@ -35,7 +35,7 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 
 - **iOS:** 15.0 and newer (tweak packages); the prebuilt IPAs follow their YouTube base
 - **Architecture:** arm64
-- **YTKACE:** 1.2.2
+- **YTKACE:** 1.2.3
 
 YouTube 21.47.6 requires iOS 17, so two IPAs are published:
 
@@ -173,6 +173,8 @@ Both pages carry the same options, and the YouTube Settings section has a search
 ## Privacy
 
 YTKACE has no activation service, analytics or telemetry. Update Alerts, when on, checks GitHub once a day.
+
+Diagnostic logs stay on-device, are excluded from backups, and can be cleared from Settings → Diagnostic Log. Crash traces are captured only while Debug logs are enabled, use owner-only permissions, and are deleted when Debug logs are turned off. See [docs/PRIVACY.md](docs/PRIVACY.md) for details.
 
 ## Notes
 
