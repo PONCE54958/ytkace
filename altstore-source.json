@@ -31,18 +31,18 @@
       },
       "versions": [
         {
-          "version": "1.2.2",
+          "version": "1.2.3",
           "buildVersion": "21.50.4",
-          "date": "2026-12-22T03:01:50Z",
-          "localizedDescription": "Mejoras y correcciones de YTKACE 1.2.2 sobre YouTube 21.50.4.",
+          "date": "2026-12-23T04:22:32Z",
+          "localizedDescription": "Mejoras y correcciones de YTKACE 1.2.3 sobre YouTube 21.50.4.",
           "downloadURL": "https://github.com/PONCE54958/ytkace/releases/latest/download/YTKACE.ipa",
-          "size": 145177020,
+          "size": 145178851,
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.2.2",
-      "versionDate": "2026-12-22T03:01:50Z",
-      "size": 145177020
+      "version": "1.2.3",
+      "versionDate": "2026-12-23T04:22:32Z",
+      "size": 145178851
     }
   ],
   "news": []
