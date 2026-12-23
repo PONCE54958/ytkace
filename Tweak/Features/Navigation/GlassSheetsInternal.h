@@ -50,6 +50,8 @@ BOOL YTKACEIsPlaylistSheet(UIViewController *controller);
 BOOL YTKACEControllerHasTextInput(UIViewController *controller);
 UIView *YTKACEFindViewOfClass(UIView *root, NSString *name);
 BOOL YTKACEColorIsSolid(UIColor *color);
+BOOL YTKACEIsELMRoot(UIView *view);
+void YTKACEClearELMBackground(UIView *view, UIView *sheet, NSInteger depth);
 void YTKACEClearFill(UIView *view);
 BOOL YTKACEIsDimmingView(UIView *view);
 BOOL YTKACEHasSystemGlass(UIView *root);

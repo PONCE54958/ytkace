@@ -292,7 +292,7 @@ void YTKACEStripSystemBackdrops(UIView *root, UIView *reference, UIView *keep, N
     }
 }
 
-static BOOL YTKACEIsELMRoot(UIView *view) {
+BOOL YTKACEIsELMRoot(UIView *view) {
     return [NSStringFromClass(view.class) hasSuffix:@"ELMView"];
 }
 
@@ -301,7 +301,7 @@ static BOOL YTKACEIsELMView(UIView *view) {
     return YTKACEIsELMRoot(view) || [name hasPrefix:@"_AS"] || [name hasPrefix:@"AS"];
 }
 
-static void YTKACEClearELMBackground(UIView *view, UIView *sheet, NSInteger depth) {
+void YTKACEClearELMBackground(UIView *view, UIView *sheet, NSInteger depth) {
     if (depth > 4) return;
     for (UIView *subview in view.subviews) {
         if (![NSStringFromClass(subview.class) isEqualToString:@"_ASDisplayView"]) continue;
