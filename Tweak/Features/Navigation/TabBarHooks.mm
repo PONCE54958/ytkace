@@ -4572,6 +4572,8 @@ static void YTKACEPivotControllerAppear(id receiver, SEL selector, BOOL animated
     YTKACEScheduleStartupTab(receiver);
 }
 
+void YTKACEDuoBarLayoutChanged(UIView *bar);
+
 static void YTKACEPivotBarLayout(UIView *receiver, SEL selector) {
     IMP original = YTKACEPivotOriginal(receiver, OriginalPivotBarLayout);
     if (original != NULL) ((void (*)(id, SEL))original)(receiver, selector);
@@ -4591,7 +4593,6 @@ static void YTKACEPivotItemLayout(UIView *receiver, SEL selector) {
 }
 
 void YTKACEDuoTabsSelectionChanged(UIView *item);
-void YTKACEDuoBarLayoutChanged(UIView *bar);
 
 static void YTKACEPivotItemSetSelected(UIView *receiver,
                                        SEL selector,
