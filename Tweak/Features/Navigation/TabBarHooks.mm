@@ -4575,6 +4575,10 @@ static void YTKACEPivotControllerAppear(id receiver, SEL selector, BOOL animated
 static void YTKACEPivotBarLayout(UIView *receiver, SEL selector) {
     IMP original = YTKACEPivotOriginal(receiver, OriginalPivotBarLayout);
     if (original != NULL) ((void (*)(id, SEL))original)(receiver, selector);
+    if (YTKACEIsFloatingPivotBar(receiver) && DUOIsDuo()) {
+        YTKACEDuoBarLayoutChanged(receiver);
+        return;
+    }
     YTKACEHideCreateViews(receiver);
     YTKACEApplyPivotBarBackground(receiver);
 }
@@ -4587,6 +4591,7 @@ static void YTKACEPivotItemLayout(UIView *receiver, SEL selector) {
 }
 
 void YTKACEDuoTabsSelectionChanged(UIView *item);
+void YTKACEDuoBarLayoutChanged(UIView *bar);
 
 static void YTKACEPivotItemSetSelected(UIView *receiver,
                                        SEL selector,
@@ -4922,24 +4927,29 @@ void YTKACEInstallTabBarHooks(void) {
                               @"hitTest:withEvent:",
                               (IMP)YTKACEPivotBarHitTest,
                               &OriginalPivotBarHitTest);
-    // The same hooks on the floating bar YouTube uses since 21.51. Not on the iPhone Duo, where the
-    // floating bar is YouTube's side column (or the system tab bar mirrors it, DuoTabBar.mm).
-    if (YTKACEFloatingPivotClass() != Nil && !DUOIsDuo()) {
+    // The same hooks on the floating bar YouTube uses since 21.51. On the iPhone Duo the floating bar is
+    // YouTube's side column, left as YouTube draws it (DuoTabBar.mm mirrors its tabs); only the layout
+    // hook is shared there so the system bar stays in step.
+    if (YTKACEFloatingPivotClass() != Nil) {
         BOOL floatingLayout = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"layoutSubviews",
             (IMP)YTKACEPivotBarLayout, &OriginalPivotBarLayoutFloating);
-        BOOL floatingInside = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"pointInside:withEvent:",
-            (IMP)YTKACEPivotBarPointInside, &OriginalPivotBarPointInsideFloating);
-        BOOL floatingHit = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"hitTest:withEvent:",
-            (IMP)YTKACEPivotBarHitTest, &OriginalPivotBarHitTestFloating);
-        BOOL floatingFrame = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"setFrame:",
-            (IMP)YTKACEPivotSetFrame, &OriginalPivotSetFrameFloating);
-        BOOL floatingCenter = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"setCenter:",
-            (IMP)YTKACEPivotSetCenter, &OriginalPivotSetCenterFloating);
-        BOOL floatingStyle = YTKACEMethodTypesMatch(YTKACEFloatingPivotClass(), @"setBackgroundStyle:", NO, "v20") &&
-            YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"setBackgroundStyle:",
-                (IMP)YTKACEPivotBarSetBackgroundStyle, &OriginalPivotBarSetBackgroundStyleFloating);
-        YTKACEDebugLog(@"tabbar", @"floating bar hooks layout=%d inside=%d hit=%d frame=%d center=%d style=%d",
-                       floatingLayout, floatingInside, floatingHit, floatingFrame, floatingCenter, floatingStyle);
+        if (!DUOIsDuo()) {
+            BOOL floatingInside = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"pointInside:withEvent:",
+                (IMP)YTKACEPivotBarPointInside, &OriginalPivotBarPointInsideFloating);
+            BOOL floatingHit = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"hitTest:withEvent:",
+                (IMP)YTKACEPivotBarHitTest, &OriginalPivotBarHitTestFloating);
+            BOOL floatingFrame = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"setFrame:",
+                (IMP)YTKACEPivotSetFrame, &OriginalPivotSetFrameFloating);
+            BOOL floatingCenter = YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"setCenter:",
+                (IMP)YTKACEPivotSetCenter, &OriginalPivotSetCenterFloating);
+            BOOL floatingStyle = YTKACEMethodTypesMatch(YTKACEFloatingPivotClass(), @"setBackgroundStyle:", NO, "v20") &&
+                YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"setBackgroundStyle:",
+                    (IMP)YTKACEPivotBarSetBackgroundStyle, &OriginalPivotBarSetBackgroundStyleFloating);
+            YTKACEDebugLog(@"tabbar", @"floating bar hooks layout=%d inside=%d hit=%d frame=%d center=%d style=%d",
+                           floatingLayout, floatingInside, floatingHit, floatingFrame, floatingCenter, floatingStyle);
+        } else {
+            YTKACEDebugLog(@"tabbar", @"floating bar hooks layout=%d (Duo: mirrored tabs only)", floatingLayout);
+        }
     }
     YTKACEInstallInstanceHook(@"YTPivotBarViewController",
                               @"viewDidAppear:",

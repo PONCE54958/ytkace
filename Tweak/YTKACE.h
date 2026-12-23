@@ -112,7 +112,6 @@ void YTKACEInstallSideloadCompatibilityHooks(void);
 void YTKACEInstallCastCompatibilityHooks(void);
 void YTKACEStartCastDiscovery(void);
 void YTKACEInstallTabBarHooks(void);
-void YTKACEInstallDuoTabBarHooks(void);
 void YTKACEInstallDuoDeskPlayerHooks(void);
 void YTKACEInstallDuoDeskPanelHooks(void);
 // The laptop panel below the crease (CGRectNull for the crease hides it).

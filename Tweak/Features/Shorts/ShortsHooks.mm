@@ -62,6 +62,7 @@ static const void *YTKACEShortsTopHiddenKey = &YTKACEShortsTopHiddenKey;
 extern "C" void YTKACEShortsTopBarChildMoved(UIView *view);
 extern "C" void YTKACEApplyShortsTopBarView(UIView *bar);
 extern "C" void YTKACEPlayerGlassNodeLayout(UIView *receiver);
+extern "C" void YTKACEFixedBarNodeLayout(UIView *receiver);
 
 // One layout hook on YouTube's Texture views for everyone who needs it.
 static IMP YTKACEOrigNodeViewLayout;
@@ -69,6 +70,7 @@ static IMP YTKACEOrigNodeViewLayout;
 static void YTKACENodeViewLayout(UIView *self, SEL _cmd) {
     ((void (*)(id, SEL))YTKACEOrigNodeViewLayout)(self, _cmd);
     YTKACEPlayerGlassNodeLayout(self);
+    YTKACEFixedBarNodeLayout(self);
     // The Shorts header lays out again when a Short is paused (Mute takes its place):
     // close the gap a hidden button left.
     if ([self.accessibilityIdentifier isEqualToString:@"eml.top_bar"]) YTKACEApplyShortsTopBarView(self);

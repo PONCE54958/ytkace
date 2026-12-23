@@ -67,7 +67,7 @@ Superficies de este proyecto que hay que recorrer con esa lista:
 
 - `Tweak/UI/Notice.mm` — los avisos propios.
 - Los popups de descarga y el mini reproductor (`Tweak/Features/Downloads/`).
-- El vidrio de hojas (`GlassSheets.mm`) y los menús que abre el tweak.
+- El vidrio de hojas (`GlassSheets*.mm`) y los menús que abre el tweak.
 - Los ajustes propios (`Tweak/Settings/`), que usan `UIAlertController` y pickers.
 
 Y los cinco casos que hay que provocar en cada uno, porque son los que rompen:
@@ -98,7 +98,7 @@ pelear con el sistema.
 | --- | --- | --- | --- | --- |
 | Aviso propio (`Notice.mm`) | texto largo, rotación | Margen lateral de 14 pt, no los 16 pt de la regla | Ancho máximo a 16 pt por lado sobre el safe area; el banner se recoloca solo en cada layout | `Tweak/UI/Notice.mm:166` |
 | Tarjeta de descarga (`DownloadProgressView.mm`) | extremo derecho, rotación, iPad | Margen de 12 pt y centrada sobre la ventana, ignorando el safe area lateral | 16 pt por lado sobre el safe area, ancho máximo 400, alineada al margen en iPad | `Tweak/Features/Downloads/DownloadProgressView.mm:176-186` |
-| Hojas (`GlassSheets.mm`) | dentro de panel que scrollea | No aplica | Son hojas del sistema: el tweak solo dibuja el vidrio dentro de su bounds, no decide el marco | `Tweak/Features/Navigation/GlassSheets.mm:131-146` |
+| Hojas (`GlassSheetsNative.mm`) | dentro de panel que scrollea | No aplica | Son hojas del sistema: el tweak solo dibuja el vidrio dentro de su bounds, no decide el marco | `Tweak/Features/Navigation/GlassSheetsNative.mm:1105-1173` |
 | Menús del tweak | separación al disparador, voltear | No aplica | Se abren con `UIAlertController`/`UIMenu`: ancla, volteo y desplazamiento los pone el sistema | `Tweak/Settings/*.mm` |
 | Ajustes (`Tweak/Settings/`) | último renglón, diálogo largo | No aplica | Igual: celdas y alertas son del sistema | — |
 

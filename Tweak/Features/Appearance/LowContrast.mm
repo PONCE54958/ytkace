@@ -58,10 +58,15 @@ static BOOL YTKACEWantsFullContrast(UITraitCollection *traits) {
                                                   YTKACEFullContrastTrait.class) != nil;
 }
 
+void YTKACEDuoBarLayoutChanged(UIView *bar);
+
 static void YTKACEPivotBarMoveToWindow(UIView *receiver, SEL selector) {
     IMP original = [NSStringFromClass(receiver.class) isEqualToString:@"YTFloatingPivotBarView"]
         ? OriginalFloatingPivotBarMoveToWindow : OriginalPivotBarMoveToWindow;
     if (original != NULL) ((void (*)(id, SEL))original)(receiver, selector);
+    if ([NSStringFromClass(receiver.class) isEqualToString:@"YTFloatingPivotBarView"]) {
+        YTKACEDuoBarLayoutChanged(receiver);
+    }
     SEL overridesGetter = NSSelectorFromString(@"traitOverrides");
     if (!YTKACEFullContrastTraitReady() || ![receiver respondsToSelector:overridesGetter]) return;
     id overrides = ((id (*)(id, SEL))objc_msgSend)(receiver, overridesGetter);

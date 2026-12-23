@@ -16,7 +16,6 @@
 #import <objc/runtime.h>
 #import "DuoKit.h"
 #import "../../YTKACE.h"
-#import "../../Runtime/Hooking.h"
 #import "../../Runtime/Preferences.h"
 #import "../Downloads/DownloadLog.h"
 
@@ -183,20 +182,7 @@ static UIView *YTKACEFloatingBarAncestor(UIView *view) {
     return nil;
 }
 
-#pragma mark - Hooks
-
-static IMP YTKACEOrigFloatingLayout;
-static IMP YTKACEOrigFloatingMoveToWindow;
-
-static void YTKACEFloatingLayout(UIView *self, SEL _cmd) {
-    ((void (*)(id, SEL))YTKACEOrigFloatingLayout)(self, _cmd);
-    YTKACEScheduleDuoTabs(self);
-}
-
-static void YTKACEFloatingMoveToWindow(UIView *self, SEL _cmd) {
-    if (YTKACEOrigFloatingMoveToWindow) ((void (*)(id, SEL))YTKACEOrigFloatingMoveToWindow)(self, _cmd);
-    YTKACEScheduleDuoTabs(self);
-}
+#pragma mark - Hook callbacks
 
 // Called from TabBarHooks.mm's setSelected: hook (a method is hooked once).
 void YTKACEDuoTabsSelectionChanged(UIView *item) {
@@ -205,11 +191,11 @@ void YTKACEDuoTabsSelectionChanged(UIView *item) {
     if (bar != nil) YTKACEScheduleDuoTabs(bar);
 }
 
-void YTKACEInstallDuoTabBarHooks(void) {
-    if (!DUOIsDuo()) return;
-    if (NSClassFromString(@"YTFloatingPivotBarView") == Nil) return;
-    YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"layoutSubviews",
-                              (IMP)YTKACEFloatingLayout, &YTKACEOrigFloatingLayout);
-    YTKACEInstallInstanceHook(@"YTFloatingPivotBarView", @"didMoveToWindow",
-                              (IMP)YTKACEFloatingMoveToWindow, &YTKACEOrigFloatingMoveToWindow);
+// Called from TabBarHooks.mm's floating bar layoutSubviews hook and from
+// LowContrast.mm's didMoveToWindow hook (each method is hooked once).
+void YTKACEDuoBarLayoutChanged(UIView *bar) {
+    if (!DUOIsDuo() || bar == nil) return;
+    Class floating = NSClassFromString(@"YTFloatingPivotBarView");
+    if (floating == Nil || ![bar isKindOfClass:floating]) return;
+    YTKACEScheduleDuoTabs(bar);
 }

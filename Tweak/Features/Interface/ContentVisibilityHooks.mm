@@ -10,7 +10,6 @@
 #import <stdatomic.h>
 
 void YTKACEApplySearchBarGlassLayout(UIView *receiver);
-void YTKACEPlayerGlassNodeLayout(UIView *receiver);
 
 static BOOL YTKACEShortsSuggestionPillHidden(void) {
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:@"YTKACE.Preference.Shorts.SuggestionPillHidden"];
@@ -23,7 +22,6 @@ static BOOL YTKACEShortsSuggestionPillHidden(void) {
 
 static IMP OriginalDisplayViewDidMove;
 static IMP OriginalActionCellPrepareForReuse;
-static IMP OriginalFixedBarLayout;
 static IMP OriginalDisplayViewSetIdentifier;
 static IMP OriginalAddSections;
 static IMP OriginalSectionControllers;
@@ -1252,11 +1250,8 @@ static NSString *YTKACEBarSlotPreference(UIView *slot) {
     return nil;
 }
 
-static void YTKACEFixedBarLayoutSubviews(UIView *receiver, SEL selector) {
-    if (OriginalFixedBarLayout != NULL) {
-        ((void (*)(id, SEL))OriginalFixedBarLayout)(receiver, selector);
-    }
-    YTKACEPlayerGlassNodeLayout(receiver);
+// Called from the shared Texture view layout hook (ShortsHooks.mm).
+extern "C" void YTKACEFixedBarNodeLayout(UIView *receiver) {
     CGFloat height = CGRectGetHeight(receiver.bounds);
     if (height < 36.0 || height > 68.0) return;
     NSArray<UIView *> *slots = receiver.subviews;
@@ -1380,21 +1375,8 @@ static void YTKACEFixedBarLayoutSubviews(UIView *receiver, SEL selector) {
     }
 }
 
-static void YTKACEEnsureFixedBarHook(void) {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        YTKACEInstallInstanceHook(
-            @"_ASDisplayView",
-            @"layoutSubviews",
-            (IMP)YTKACEFixedBarLayoutSubviews,
-            &OriginalFixedBarLayout
-        );
-    });
-}
-
 static void YTKACEEnsureActionCellReuseHook(void) {
     YTKACEEnsureIconNameHooks();
-    YTKACEEnsureFixedBarHook();
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         YTKACEInstallInstanceHook(
@@ -4010,7 +3992,6 @@ static void YTKACEComboViewContentInset(UIView *receiver, SEL selector) {
 }
 
 void YTKACEInstallContentVisibilityHooks(void) {
-    YTKACEEnsureFixedBarHook();
     YTKACEInstallInstanceHook(@"YTHeaderContentComboView", @"updateCollectionViewContentInset",
                               (IMP)YTKACEComboViewContentInset, &OriginalComboViewContentInset);
     YTKACEInstallInstanceHook(@"YTHeaderContentComboViewController", @"updateCollectionViewInsetsIfNeeded",
