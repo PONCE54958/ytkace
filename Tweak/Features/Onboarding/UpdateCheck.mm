@@ -51,7 +51,7 @@ static void YTKACECheckForUpdate(void) {
     request.timeoutInterval = 15.0;
     request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     [[NSURLSession.sharedSession dataTaskWithRequest:request
-                                   completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                                   completionHandler:^(NSData *data, __unused NSURLResponse *response, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             YTKACEUpdateCheckRunning = NO;
             NSDictionary *source = nil;
