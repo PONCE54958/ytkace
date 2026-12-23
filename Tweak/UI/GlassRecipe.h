@@ -42,9 +42,9 @@ FOUNDATION_EXPORT CGFloat YTKACEGlassMaterialAlpha(void);
 FOUNDATION_EXPORT UIVisualEffect * _Nullable YTKACEGlassEffectForStyle(NSInteger style);
 FOUNDATION_EXPORT UIVisualEffect * _Nullable YTKACEGlassEffect(void);
 FOUNDATION_EXPORT UIVisualEffect * _Nullable YTKACEPlayerControlGlassEffect(void);
-FOUNDATION_EXPORT UIVisualEffect *YTKACEPanelMaterialEffect(void);
+FOUNDATION_EXPORT UIVisualEffect * _Nonnull YTKACEPanelMaterialEffect(void);
 FOUNDATION_EXPORT CGFloat YTKACEPopoverOverlayAlphaForStyle(NSInteger style);
-FOUNDATION_EXPORT UIColor *YTKACEPanelBackgroundColorForStyle(NSInteger style);
+FOUNDATION_EXPORT UIColor * _Nonnull YTKACEPanelBackgroundColorForStyle(NSInteger style);
 
 #ifdef __cplusplus
 }
