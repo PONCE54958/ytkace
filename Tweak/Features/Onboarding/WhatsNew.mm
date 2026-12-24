@@ -484,7 +484,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 #pragma mark - Panel
 
 @interface YTKACEWNPanel : UIView
-@property (nonatomic, strong) YTKACEWNRelease *release;
+@property (nonatomic, strong) YTKACEWNRelease *releaseInfo;
 @property (nonatomic, strong) UIView *sheet;
 @property (nonatomic, strong) UIView *logoWrap;
 @property (nonatomic, strong) UIStackView *headerStack;
@@ -514,7 +514,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 - (instancetype)initWithFrame:(CGRect)frame release:(YTKACEWNRelease *)release {
     self = [super initWithFrame:frame];
     if (self == nil) return nil;
-    _release = release;
+    _releaseInfo = release;
     _selectedSection = 0;
     self.tag = YTKACEWhatsNewPanelTag;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -851,8 +851,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 }
 
 - (void)selectSection:(NSUInteger)index {
-    if (self.release.sections.count == 0) return;
-    if (index >= self.release.sections.count) index = 0;
+    if (self.releaseInfo.sections.count == 0) return;
+    if (index >= self.releaseInfo.sections.count) index = 0;
     self.selectedSection = index;
     [self.tabButtons enumerateObjectsUsingBlock:^(UIButton *button, NSUInteger i, BOOL *stop) {
         (void)stop;
@@ -912,8 +912,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         [self.cardsStack removeArrangedSubview:view];
         [view removeFromSuperview];
     }
-    if (self.release.sections.count == 0) return;
-    YTKACEWNSection *section = self.release.sections[self.selectedSection];
+    if (self.releaseInfo.sections.count == 0) return;
+    YTKACEWNSection *section = self.releaseInfo.sections[self.selectedSection];
     NSMutableArray<UIView *> *cards = [NSMutableArray array];
     if (section.categories.count == 0) {
         [cards addObject:[self emptyCardForSection:section]];
