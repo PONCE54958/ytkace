@@ -8,10 +8,11 @@
 
 static const void *YTKACENoticeGlassAssociation = &YTKACENoticeGlassAssociation;
 
-BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
+static BOOL YTKACEApplyGlassBackgroundInternal(UIView *view, BOOL dark,
+                                                BOOL requireNoticesToggle) {
     UIVisualEffectView *glass = objc_getAssociatedObject(view, YTKACENoticeGlassAssociation);
     BOOL wanted = view != nil && YTKACELiquidGlassAvailable() &&
-        YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Notices");
+        (!requireNoticesToggle || YTKACEFeatureEnabled(@"YTKACE.Preference.Glass.Notices"));
     if (!wanted) {
         [glass removeFromSuperview];
         return NO;
@@ -80,6 +81,14 @@ BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
     view.layer.shadowOpacity = 0.0;
     if (dark) view.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     return YES;
+}
+
+BOOL YTKACEApplyGlassBackground(UIView *view, BOOL dark) {
+    return YTKACEApplyGlassBackgroundInternal(view, dark, YES);
+}
+
+BOOL YTKACEApplyGlassBackgroundAlways(UIView *view, BOOL dark) {
+    return YTKACEApplyGlassBackgroundInternal(view, dark, NO);
 }
 
 BOOL YTKACEShowYouTubeDialog(NSString *title, NSString *message) {
@@ -206,15 +215,15 @@ BOOL YTKACEShowGlassPanel(NSString *title,
         UIViewAutoresizingFlexibleTopMargin |
         UIViewAutoresizingFlexibleBottomMargin;
     [overlay addSubview:panel];
-    if (YTKACEApplyGlassBackground(panel, YES) &&
-        YTKACEPlayerGlassStyle() != YTKACEGlassStyleDark) {
+    const CGFloat scrimAlpha = YTKACEPanelContrastScrimAlphaForStyle(YTKACEPlayerGlassStyle());
+    if (YTKACEApplyGlassBackground(panel, YES) && scrimAlpha > 0.0) {
         // Frost, Clear and Custom glass can sit over bright video while the
         // notes use white text. Keep a dark scrim under the labels so they
         // stay readable; Dark already carries its own black glass tone.
         UIView *scrim = [UIView new];
         scrim.tag = YTKACEContrastScrimTag;
         scrim.userInteractionEnabled = NO;
-        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.40];
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:scrimAlpha];
         scrim.frame = panel.bounds;
         scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth |
             UIViewAutoresizingFlexibleHeight;

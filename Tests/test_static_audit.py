@@ -234,6 +234,8 @@ class StaticAuditTests(unittest.TestCase):
             "YTKACEGlassMaterialAlphaForStyle",
             "YTKACEPanelMaterialEffect",
             "YTKACEPopoverOverlayAlphaForStyle",
+            "YTKACEPanelContrastScrimAlphaForStyle",
+            "YTKACEDensePanelContrastScrimAlphaForStyle",
             "YTKACEPanelBackgroundColorForStyle",
         ):
             self.assertIn(helper, header)
@@ -340,6 +342,18 @@ class StaticAuditTests(unittest.TestCase):
         template = read(ROOT / "RELEASE_NOTES.es.md")
         self.assertIn("\n---\n", template)
         self.assertNotIn("- Tweak:", template)
+
+    def test_whats_new_follows_glass_style_and_stays_legible(self):
+        source = read(TWEAK / "Features" / "Onboarding" / "WhatsNew.mm")
+        self.assertIn("YTKACEApplyGlassBackgroundAlways(sheet, YES)", source)
+        self.assertNotIn("YTKACEApplyGlassBackground(sheet, YES)", source)
+        self.assertIn("YTKACEDensePanelContrastScrimAlphaForStyle", source)
+        self.assertIn("YTKACEContrastScrimTag", source)
+        self.assertNotIn("colorWithWhite:0.045 alpha:0.82", source)
+        recipe = read(TWEAK / "UI" / "GlassRecipe.mm")
+        self.assertIn("YTKACEDensePanelContrastScrimAlphaForStyle", recipe)
+        notice = read(TWEAK / "UI" / "Notice.mm")
+        self.assertIn("YTKACEPanelContrastScrimAlphaForStyle", notice)
 
     def test_release_workflow_has_no_overwrite_path(self):
         self.assertFalse((ROOT / ".github" / "workflows" / "publish-ipa.yml").exists())

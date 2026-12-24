@@ -127,6 +127,28 @@ extern "C" CGFloat YTKACEPopoverOverlayAlphaForStyle(NSInteger style) {
     return 0.0;
 }
 
+// Contrast layer above the panel glass and below white text. Frost, Clear and
+// Custom can sit over bright video or a white page, so they keep the same 0.40
+// scrim as the glass popup. Dark already carries its black panel tone and glass
+// tint, so another scrim would turn it into a flat dark card.
+extern "C" CGFloat YTKACEPanelContrastScrimAlphaForStyle(NSInteger style) {
+    if (style == YTKACEGlassStyleDark) return 0.0;
+    return 0.40;
+}
+
+// Reading surfaces (What's New) show dense body copy over the glass and need a
+// darker contrast layer than a short popup. Frost, Clear and Custom darken the
+// glass under the text; Custom needs progressively less as its tint grows. Dark
+// already carries the black panel tone and the 0.45 glass tint, so its scrim is
+// lighter to keep the liquid glass visible without flattening it into a card.
+extern "C" CGFloat YTKACEDensePanelContrastScrimAlphaForStyle(NSInteger style) {
+    if (style == YTKACEGlassStyleDark) return 0.28;
+    if (style == YTKACEGlassStyleCustom) {
+        return 0.56 - 0.20 * YTKACECustomGlassLook();
+    }
+    return 0.56;
+}
+
 extern "C" UIColor *YTKACEPanelBackgroundColorForStyle(NSInteger style) {
     if (style == YTKACEGlassStyleDark) {
         return [UIColor colorWithWhite:0.0 alpha:YTKACEDarkGlassBackgroundAlpha];

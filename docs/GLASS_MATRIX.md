@@ -22,6 +22,8 @@ alfas:
 | `YTKACEBackdropScrimTag` | `0x59544B` | scrim antiguo de fondo; se retira si existe |
 | `YTKACETintViewTag` | `0x59544E` | tinte negro de popover |
 | `YTKACEContrastScrimTag` | `0x594E5343` | scrim de contraste bajo texto blanco |
+| `YTKACEPanelContrastScrimAlphaForStyle` | `0.40` (0.00 en Dark) | scrim de paneles/avisos cortos |
+| `YTKACEDensePanelContrastScrimAlphaForStyle` | `0.56` / `0.28` Dark / `0.56–0.36` Custom | scrim de hojas con texto denso (Novedades) |
 | `YTKACEDarkGlassTintAlpha` | `0.45` | tinte negro dentro de `UIGlassEffect` en Dark |
 | `YTKACECustomTintStrength` | `0.30` | multiplicador del slider Custom |
 | `YTKACEDarkGlassBackgroundAlpha` | `0.34` | fondo del panel en Dark |
@@ -55,17 +57,22 @@ Notas de implementación:
 - El popup propio (`YTKACEShowGlassPanel`) añade un scrim de contraste 0.40
   (`YTKACEContrastScrimTag`) bajo el texto blanco en Frost, Clear y Custom;
   Dark ya lleva su tono negro.
-- La hoja **Novedades** (`WhatsNew.mm`) usa la misma receta de panel con un
-  scrim de contraste 0.82 para que el rediseño oscuro y sus tarjetas se lean
-  igual sobre cualquier fondo; si no hay vidrio disponible, usa un fondo oscuro
-  opaco. Es una tarjeta flotante con 16 pt de margen sobre el safe area de la
-  ventana, ancho máximo 480 pt y alto máximo 780 pt: la cabecera y el pie
-  (Continuar + Versiones) quedan fijos, las tarjetas scrollean dentro y la
-  altura se adapta al contenido; en pantallas bajas o en horizontal se compacta.
-  Bajo el título muestra `(Fork @PONCE54958)` y agrupa los cambios por tema
-  (Interfaz, Reproducción, Descargas, etc.) en tarjetas con varios puntos, en
-  lugar de una tarjeta por cambio; las líneas técnicas del pie de la release no
-  se muestran en Problemas conocidos.
+- La hoja **Novedades** (`WhatsNew.mm`) aplica siempre la receta de panel del
+  estilo seleccionado cuando Liquid Glass está disponible, sin depender del
+  interruptor genérico de avisos: Frost y Clear usan material + vidrio con un
+  scrim de contraste 0.56; Dark usa su fondo negro 0.34 + tinte 0.45 con un
+  scrim más ligero de 0.28; Custom usa material + vidrio con el tinte del slider
+  y un scrim que baja de 0.56 a 0.36 según el slider. El pie fijo (Continuar +
+  Versiones) funde las tarjetas con un degradado negro derivado de ese scrim en
+  vez de un fondo opaco, para dejar ver el vidrio sin perder legibilidad; si no
+  hay vidrio disponible, usa el fondo oscuro opaco 0.065. Es una tarjeta
+  flotante con 16 pt de margen sobre el safe area de la ventana, ancho máximo
+  480 pt y alto máximo 780 pt: la cabecera y el pie quedan fijos, las tarjetas
+  scrollean dentro y la altura se adapta al contenido; en pantallas bajas o en
+  horizontal se compacta. Bajo el título muestra `(Fork @PONCE54958)` y agrupa
+  los cambios por tema (Interfaz, Reproducción, Descargas, etc.) en tarjetas con
+  varios puntos, en lugar de una tarjeta por cambio; las líneas técnicas del pie
+  de la release no se muestran en Problemas conocidos.
 - Nunca se oculta una vista para que aparezca el vidrio: Share y las hojas
   retiran efectos y rellenos del sistema, dejando visibles filas, botones y
   etiquetas.

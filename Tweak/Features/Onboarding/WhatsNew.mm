@@ -524,7 +524,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         UILabel *count = [UILabel new];
         count.text = [NSString stringWithFormat:@"%lu", (unsigned long)category.items.count];
         count.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightMedium];
-        count.textColor = [UIColor colorWithWhite:1.0 alpha:0.35];
+        count.textColor = [UIColor colorWithWhite:1.0 alpha:0.45];
         [count setContentCompressionResistancePriority:UILayoutPriorityRequired
                                                forAxis:UILayoutConstraintAxisHorizontal];
 
@@ -565,7 +565,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
             NSMutableAttributedString *attributed = [[NSMutableAttributedString alloc]
                 initWithString:text attributes:@{
                     NSFontAttributeName: [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular],
-                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.78],
+                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.82],
                     NSParagraphStyleAttributeName: paragraph,
                 }];
             if (item.title.length != 0) {
@@ -695,12 +695,18 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         [sheet.heightAnchor constraintLessThanOrEqualToConstant:780.0],
     ]];
 
-    BOOL hasGlass = YTKACEApplyGlassBackground(sheet, YES);
+    // What's New always follows the selected glass style when Liquid Glass is
+    // available, independent of the generic toasts toggle. The style decides
+    // the glass recipe; the contrast scrim keeps the dark copy legible over
+    // bright pages and video without hiding the glass.
+    BOOL hasGlass = YTKACEApplyGlassBackgroundAlways(sheet, YES);
     if (hasGlass) {
+        const CGFloat scrimAlpha = YTKACEDensePanelContrastScrimAlphaForStyle(
+            YTKACEPlayerGlassStyle());
         UIView *scrim = [UIView new];
         scrim.tag = YTKACEContrastScrimTag;
         scrim.userInteractionEnabled = NO;
-        scrim.backgroundColor = [UIColor colorWithWhite:0.045 alpha:0.82];
+        scrim.backgroundColor = [UIColor colorWithWhite:0.0 alpha:scrimAlpha];
         YTKACEWNPinEdges(scrim, sheet);
     } else {
         sheet.backgroundColor = [UIColor colorWithWhite:0.065 alpha:1.0];
@@ -775,7 +781,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         ? [NSString stringWithFormat:@"v%@ · %@", release.version, dateText]
         : [NSString stringWithFormat:@"v%@", release.version];
     subtitle.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightMedium];
-    subtitle.textColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    subtitle.textColor = [UIColor colorWithWhite:1.0 alpha:0.68];
     subtitle.textAlignment = NSTextAlignmentCenter;
     subtitle.numberOfLines = 1;
     subtitle.adjustsFontSizeToFitWidth = YES;
@@ -916,11 +922,25 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     fade.userInteractionEnabled = NO;
     fade.translatesAutoresizingMaskIntoConstraints = NO;
     CAGradientLayer *fadeLayer = (CAGradientLayer *)fade.layer;
-    fadeLayer.colors = @[
-        (id)[UIColor colorWithWhite:0.065 alpha:0.0].CGColor,
-        (id)[UIColor colorWithWhite:0.065 alpha:0.94].CGColor,
-        (id)[UIColor colorWithWhite:0.065 alpha:0.99].CGColor,
-    ];
+    if (hasGlass) {
+        // Keep the glass visible behind the footer while still fading the
+        // scrolling cards out under the Continue button. Dark already has its
+        // own tinted glass, so its fade can be lighter than Frost/Clear/Custom.
+        const CGFloat footerScrim = YTKACEDensePanelContrastScrimAlphaForStyle(
+            YTKACEPlayerGlassStyle());
+        const CGFloat fadeMax = MIN(0.90, 0.60 + footerScrim * 0.50);
+        fadeLayer.colors = @[
+            (id)[UIColor colorWithWhite:0.0 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:0.0 alpha:fadeMax * 0.82].CGColor,
+            (id)[UIColor colorWithWhite:0.0 alpha:fadeMax].CGColor,
+        ];
+    } else {
+        fadeLayer.colors = @[
+            (id)[UIColor colorWithWhite:0.065 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:0.065 alpha:0.94].CGColor,
+            (id)[UIColor colorWithWhite:0.065 alpha:0.99].CGColor,
+        ];
+    }
     fadeLayer.locations = @[@0.0, @0.45, @1.0];
     fadeLayer.startPoint = CGPointMake(0.5, 0.0);
     fadeLayer.endPoint = CGPointMake(0.5, 1.0);
@@ -964,9 +984,9 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         imageWithConfiguration:releasesConfig] forState:UIControlStateNormal];
     [releasesButton setTitle:[@"  " stringByAppendingString:YTKACELocalized(@"Releases")]
                     forState:UIControlStateNormal];
-    releasesButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    releasesButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.68];
     releasesButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-    [releasesButton setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.55]
+    [releasesButton setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.68]
                          forState:UIControlStateNormal];
     [releasesButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
         YTKACEWNPanel *strongSelf = weakPanel;
@@ -1136,7 +1156,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         button.selected = selected;
         button.backgroundColor = selected ? [UIColor colorWithWhite:1.0 alpha:0.18] : UIColor.clearColor;
         [button setTitleColor:selected ? UIColor.whiteColor
-                                     : [UIColor colorWithWhite:1.0 alpha:0.62]
+                                     : [UIColor colorWithWhite:1.0 alpha:0.70]
                          forState:UIControlStateNormal];
     }];
     [self reloadCards];
@@ -1173,7 +1193,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     UILabel *message = [UILabel new];
     message.text = YTKACELocalized(@"No changes in this section yet.");
     message.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
-    message.textColor = [UIColor colorWithWhite:1.0 alpha:0.62];
+    message.textColor = [UIColor colorWithWhite:1.0 alpha:0.70];
     message.numberOfLines = 0;
     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[header, message]];
     content.translatesAutoresizingMaskIntoConstraints = NO;

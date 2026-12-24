@@ -44,6 +44,8 @@ FOUNDATION_EXPORT UIVisualEffect * _Nullable YTKACEGlassEffect(void);
 FOUNDATION_EXPORT UIVisualEffect * _Nullable YTKACEPlayerControlGlassEffect(void);
 FOUNDATION_EXPORT UIVisualEffect * _Nonnull YTKACEPanelMaterialEffect(void);
 FOUNDATION_EXPORT CGFloat YTKACEPopoverOverlayAlphaForStyle(NSInteger style);
+FOUNDATION_EXPORT CGFloat YTKACEPanelContrastScrimAlphaForStyle(NSInteger style);
+FOUNDATION_EXPORT CGFloat YTKACEDensePanelContrastScrimAlphaForStyle(NSInteger style);
 FOUNDATION_EXPORT UIColor * _Nonnull YTKACEPanelBackgroundColorForStyle(NSInteger style);
 
 #ifdef __cplusplus

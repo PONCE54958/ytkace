@@ -103,6 +103,12 @@ pelear con el sistema.
 | Ajustes (`Tweak/Settings/`) | último renglón, diálogo largo | No aplica | Igual: celdas y alertas son del sistema | — |
 | Hoja **Novedades** (`WhatsNew.mm`) | texto largo, rotación, pantallas bajas, iOS 27 | Ocupaba todo el alto y el ancho desde el safe top hasta el borde; en pantallas bajas el contenido quedaba cortado | Tarjeta flotante con 16 pt sobre el safe area de la ventana (`window.safeAreaInsets`), ancho máximo 480 y alto máximo 780; altura según contenido con scroll interno de tarjetas, cabecera y pie fijos, línea de 1 pt y modo compacto; elige la ventana principal más grande; cabecera con `(Fork @PONCE54958)` y cambios agrupados por tema (Interfaz, Reproducción, Descargas, etc.) en tarjetas con varios puntos | `Tweak/Features/Onboarding/WhatsNew.mm` |
 
+En la hoja **Novedades**, el vidrio líquido sigue siempre el estilo
+seleccionado (Frost, Clear, Dark o Custom) cuando está disponible, con un scrim
+de contraste por estilo para que el texto y las tarjetas se lean sobre fondos
+claros u oscuros, y un degradado de pie que deja ver el vidrio sin tapar el
+botón Continuar; sin Liquid Glass mantiene el fondo oscuro opaco.
+
 Además, en el overlay del reproductor (misma familia de fallos):
 
 - La cápsula de cada fila se acota a la banda de la fila; un frame leído a mitad de
