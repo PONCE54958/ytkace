@@ -62,6 +62,10 @@ Notas de implementación:
   ventana, ancho máximo 480 pt y alto máximo 780 pt: la cabecera y el pie
   (Continuar + Versiones) quedan fijos, las tarjetas scrollean dentro y la
   altura se adapta al contenido; en pantallas bajas o en horizontal se compacta.
+  Bajo el título muestra `(Fork @PONCE54958)` y agrupa los cambios por tema
+  (Interfaz, Reproducción, Descargas, etc.) en tarjetas con varios puntos, en
+  lugar de una tarjeta por cambio; las líneas técnicas del pie de la release no
+  se muestran en Problemas conocidos.
 - Nunca se oculta una vista para que aparezca el vidrio: Share y las hojas
   retiran efectos y rellenos del sistema, dejando visibles filas, botones y
   etiquetas.

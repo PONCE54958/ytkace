@@ -23,9 +23,28 @@ static BOOL YTKACEWhatsNewRunning;
 
 #pragma mark - Model
 
+typedef NS_ENUM(NSInteger, YTKACEWNTopic) {
+    YTKACEWNTopicGeneral = 0,
+    YTKACEWNTopicInterface,
+    YTKACEWNTopicPlayback,
+    YTKACEWNTopicShorts,
+    YTKACEWNTopicDownloads,
+    YTKACEWNTopicCaptions,
+    YTKACEWNTopicHomeFeed,
+};
+
+@interface YTKACEWNItem : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSString *text;
+@end
+
+@implementation YTKACEWNItem
+@end
+
 @interface YTKACEWNCategory : NSObject
 @property (nonatomic, copy) NSString *title;
-@property (nonatomic, strong) NSMutableArray<NSString *> *details;
+@property (nonatomic, strong) NSMutableArray<YTKACEWNItem *> *items;
+@property (nonatomic, assign) YTKACEWNTopic topic;
 @property (nonatomic, strong) UIColor *tint;
 @property (nonatomic, copy) NSString *symbol;
 @end
@@ -33,7 +52,7 @@ static BOOL YTKACEWhatsNewRunning;
 @implementation YTKACEWNCategory
 - (instancetype)init {
     self = [super init];
-    if (self != nil) _details = [NSMutableArray array];
+    if (self != nil) _items = [NSMutableArray array];
     return self;
 }
 @end
@@ -52,7 +71,7 @@ static BOOL YTKACEWhatsNewRunning;
 }
 - (NSUInteger)itemCount {
     NSUInteger count = 0;
-    for (YTKACEWNCategory *category in self.categories) count += category.details.count;
+    for (YTKACEWNCategory *category in self.categories) count += category.items.count;
     return count;
 }
 @end
@@ -119,68 +138,130 @@ static BOOL YTKACEWNMetaLine(NSString *text) {
     return NO;
 }
 
-static void YTKACEWNApplyStyle(YTKACEWNCategory *category, NSInteger sectionIndex) {
-    NSString *details = [category.details componentsJoinedByString:@" "];
+static BOOL YTKACEWNContainsAny(NSString *haystack, NSArray<NSString *> *needles) {
+    for (NSString *needle in needles) {
+        if ([haystack containsString:needle]) return YES;
+    }
+    return NO;
+}
+
+static YTKACEWNTopic YTKACEWNTopicForText(NSString *title, NSString *detail) {
     NSString *haystack = YTKACEWNNormalized([NSString stringWithFormat:@"%@ %@",
-                                              category.title ?: @"", details]);
-    if (sectionIndex == 2 || [haystack containsString:@"problema"] ||
-        [haystack containsString:@"known issue"] || [haystack containsString:@"error conocido"]) {
+                                              title ?: @"", detail ?: @""]);
+    // Design, layout, sheets, buttons and other UI/UX work share one bucket
+    // so related changes are grouped under a single card.
+    static NSArray<NSString *> *interfaceWords;
+    static NSArray<NSString *> *playbackWords;
+    static NSArray<NSString *> *downloadWords;
+    static NSArray<NSString *> *captionWords;
+    static NSArray<NSString *> *homeWords;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        interfaceWords = @[
+            @"interfaz", @"interface", @"ui/ux", @"ux", @"hoja", @"sheet", @"tarjeta",
+            @"card", @"cabecera", @"header", @"footer", @"pie fijo", @"pie ", @"boton",
+            @"button", @"pestana", @"tab bar", @"scroll", @"desplaz", @"area segura",
+            @"safe area", @"margen", @"ventana", @"window", @"adapt", @"compact",
+            @"proporcion", @"layout", @"diseno", @"design", @"estilo", @"style",
+            @"apariencia", @"appearance", @"tema", @"theme", @"glass", @"vidrio",
+            @"color", @"icono", @"icon ", @"logo", @"tipografia", @"font", @"titulo",
+            @"title", @"animacion", @"animation", @"borde", @"border", @"esquina",
+            @"corner", @"pildora", @"pill", @"contraste", @"contrast", @"oscuro",
+            @"dark", @"claro", @"light", @"accesib", @"disposicion", @"presentacion",
+            @"texto", @"text",
+        ];
+        playbackWords = @[
+            @"reproduc", @"playback", @"player", @"reproductor", @"autoplay",
+            @"seek", @"saltar", @"skip", @"loop", @"bucle", @"velocidad", @"speed",
+            @"pantalla completa", @"fullscreen", @"audio", @"volumen", @"brillo",
+            @"gesto", @"gesture", @"hud", @"pip", @"picture in picture",
+            @"imagen en imagen", @"airplay",
+        ];
+        downloadWords = @[
+            @"descarga", @"download", @"guardar", @"save", @"export", @"import",
+            @"copia de seguridad", @"backup", @"biblioteca", @"library",
+            @"almacenamiento", @"storage",
+        ];
+        captionWords = @[
+            @"subtitulo", @"subtitulos", @"caption", @"transcripcion", @"transcript",
+        ];
+        homeWords = @[
+            @"inicio", @"home", @"feed", @"suscrip", @"subscription", @"busqueda",
+            @"search", @"canal", @"channel", @"comentario", @"comment",
+            @"navegacion", @"navigation", @"barra superior", @"top bar",
+            @"playlist", @"lista de reproduccion", @"historial", @"history",
+        ];
+    });
+    if (YTKACEWNContainsAny(haystack, interfaceWords)) return YTKACEWNTopicInterface;
+    if (YTKACEWNContainsAny(haystack, @[@"shorts"])) return YTKACEWNTopicShorts;
+    if (YTKACEWNContainsAny(haystack, playbackWords)) return YTKACEWNTopicPlayback;
+    if (YTKACEWNContainsAny(haystack, downloadWords)) return YTKACEWNTopicDownloads;
+    if (YTKACEWNContainsAny(haystack, captionWords)) return YTKACEWNTopicCaptions;
+    if (YTKACEWNContainsAny(haystack, homeWords)) return YTKACEWNTopicHomeFeed;
+    return YTKACEWNTopicGeneral;
+}
+
+static NSString *YTKACEWNTitleForTopic(YTKACEWNTopic topic) {
+    switch (topic) {
+        case YTKACEWNTopicInterface:
+            return YTKACELocalized(@"Interface");
+        case YTKACEWNTopicPlayback:
+            return YTKACELocalized(@"Playback");
+        case YTKACEWNTopicShorts:
+            return YTKACELocalized(@"Shorts");
+        case YTKACEWNTopicDownloads:
+            return YTKACELocalized(@"Downloads");
+        case YTKACEWNTopicCaptions:
+            return YTKACELocalized(@"Captions");
+        case YTKACEWNTopicHomeFeed:
+            return YTKACELocalized(@"Home & Feed");
+        case YTKACEWNTopicGeneral:
+        default:
+            return YTKACELocalized(@"General");
+    }
+}
+
+static void YTKACEWNApplyStyle(YTKACEWNCategory *category, NSInteger sectionIndex) {
+    if (sectionIndex == 2) {
         category.symbol = @"exclamationmark.triangle.fill";
         category.tint = YTKACEWNColor(1.00, 0.62, 0.04);
-    } else if (sectionIndex == 1 || [haystack containsString:@"correcc"] ||
-               [haystack containsString:@"arregl"] || [haystack containsString:@"fix"] ||
-               [haystack containsString:@"solucion"]) {
+        return;
+    }
+    if (sectionIndex == 1) {
         category.symbol = @"wrench.and.screwdriver.fill";
         category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
-    } else if ([haystack containsString:@"interfaz"] || [haystack containsString:@"interface"] ||
-               [haystack containsString:@"glass"] || [haystack containsString:@"vidrio"] ||
-               [haystack containsString:@"tema"] || [haystack containsString:@"theme"] ||
-               [haystack containsString:@"ajuste"] || [haystack containsString:@"design"] ||
-               [haystack containsString:@"diseño"]) {
-        category.symbol = @"paintbrush.fill";
-        category.tint = YTKACEWNColor(0.20, 0.68, 0.94);
-    } else if ([haystack containsString:@"reproductor"] || [haystack containsString:@"player"] ||
-               [haystack containsString:@"playback"] || [haystack containsString:@"video"]) {
-        category.symbol = @"play.rectangle.fill";
-        category.tint = YTKACEWNColor(0.98, 0.27, 0.25);
-    } else if ([haystack containsString:@"shorts"]) {
-        category.symbol = @"play.rectangle.fill";
-        category.tint = YTKACEWNColor(1.00, 0.22, 0.37);
-    } else if ([haystack containsString:@"save"] || [haystack containsString:@"guardar"] ||
-               [haystack containsString:@"descarga"] || [haystack containsString:@"download"]) {
-        category.symbol = @"arrow.down.circle.fill";
-        category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
-    } else if ([haystack containsString:@"duo"] || [haystack containsString:@"ipad"] ||
-               [haystack containsString:@"barra"] || [haystack containsString:@"tab"] ||
-               [haystack containsString:@"pestaña"]) {
-        category.symbol = @"square.grid.2x2.fill";
-        category.tint = YTKACEWNColor(0.20, 0.68, 0.94);
-    } else if ([haystack containsString:@"loop"] || [haystack containsString:@"repeat"] ||
-               [haystack containsString:@"repetición"]) {
-        category.symbol = @"repeat";
-        category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
-    } else if ([haystack containsString:@"subtítulo"] || [haystack containsString:@"caption"] ||
-               [haystack containsString:@"pip"]) {
-        category.symbol = @"captions.bubble.fill";
-        category.tint = YTKACEWNColor(0.35, 0.82, 1.00);
-    } else if ([haystack containsString:@"rtl"] || [haystack containsString:@"idioma"] ||
-               [haystack containsString:@"language"]) {
-        category.symbol = @"globe";
-        category.tint = YTKACEWNColor(0.35, 0.82, 1.00);
-    } else if ([haystack containsString:@"sync"] || [haystack containsString:@"upstream"] ||
-               [haystack containsString:@"actualiz"] || [haystack containsString:@"update"] ||
-               [haystack containsString:@"check"]) {
-        category.symbol = @"arrow.triangle.2.circlepath";
-        category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
-    } else if (sectionIndex == 2) {
-        category.symbol = @"exclamationmark.triangle.fill";
-        category.tint = YTKACEWNColor(1.00, 0.62, 0.04);
-    } else if (sectionIndex == 1) {
-        category.symbol = @"wrench.and.screwdriver.fill";
-        category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
-    } else {
-        category.symbol = @"sparkles";
-        category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
+        return;
+    }
+    switch (category.topic) {
+        case YTKACEWNTopicInterface:
+            category.symbol = @"paintbrush.fill";
+            category.tint = YTKACEWNColor(0.20, 0.68, 0.94);
+            break;
+        case YTKACEWNTopicPlayback:
+            category.symbol = @"play.rectangle.fill";
+            category.tint = YTKACEWNColor(0.98, 0.27, 0.25);
+            break;
+        case YTKACEWNTopicShorts:
+            category.symbol = @"play.rectangle.fill";
+            category.tint = YTKACEWNColor(1.00, 0.22, 0.37);
+            break;
+        case YTKACEWNTopicDownloads:
+            category.symbol = @"arrow.down.circle.fill";
+            category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
+            break;
+        case YTKACEWNTopicCaptions:
+            category.symbol = @"captions.bubble.fill";
+            category.tint = YTKACEWNColor(0.35, 0.82, 1.00);
+            break;
+        case YTKACEWNTopicHomeFeed:
+            category.symbol = @"square.grid.2x2.fill";
+            category.tint = YTKACEWNColor(0.20, 0.68, 0.94);
+            break;
+        case YTKACEWNTopicGeneral:
+        default:
+            category.symbol = @"sparkles";
+            category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
+            break;
     }
 }
 
@@ -210,13 +291,25 @@ static YTKACEWNRelease *YTKACEWNParseRelease(NSDictionary *dictionary) {
     id bodyValue = dictionary[@"body"];
     NSString *body = [bodyValue isKindOfClass:NSString.class] ? (NSString *)bodyValue : @"";
     NSInteger currentSection = 0;
+    NSString *explicitCategory = nil;
     for (NSString *raw in [body componentsSeparatedByCharactersInSet:
                            NSCharacterSet.newlineCharacterSet]) {
         NSString *line = [raw stringByTrimmingCharactersInSet:
                           NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (line.length == 0) continue;
+        if ([line hasPrefix:@"###"]) {
+            NSString *heading = [[line substringFromIndex:3] stringByTrimmingCharactersInSet:
+                                 NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            while ([heading hasPrefix:@"#"]) {
+                heading = [[heading substringFromIndex:1] stringByTrimmingCharactersInSet:
+                           NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            }
+            explicitCategory = heading.length != 0 ? heading : nil;
+            continue;
+        }
         if ([line hasPrefix:@"#"]) {
             currentSection = YTKACEWNSectionIndexForHeading(line);
+            explicitCategory = nil;
             continue;
         }
         if (![line hasPrefix:@"- "] && ![line hasPrefix:@"* "]) continue;
@@ -224,13 +317,13 @@ static YTKACEWNRelease *YTKACEWNParseRelease(NSDictionary *dictionary) {
                              NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (YTKACEWNMetaLine(content)) continue;
 
-        NSString *categoryTitle = nil;
+        NSString *itemTitle = nil;
         NSString *detail = content;
         if ([content hasPrefix:@"**"]) {
             NSRange end = [content rangeOfString:@"**" options:0
                                            range:NSMakeRange(2, content.length - 2)];
             if (end.location != NSNotFound) {
-                categoryTitle = [[content substringWithRange:NSMakeRange(2, end.location - 2)]
+                itemTitle = [[content substringWithRange:NSMakeRange(2, end.location - 2)]
                     stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
                 detail = [content substringFromIndex:NSMaxRange(end)];
                 detail = [detail stringByTrimmingCharactersInSet:
@@ -243,12 +336,25 @@ static YTKACEWNRelease *YTKACEWNParseRelease(NSDictionary *dictionary) {
                 }
             }
         }
+        itemTitle = YTKACEWNCleanDetail(itemTitle);
         detail = YTKACEWNCleanDetail(detail);
-        if (detail.length == 0) continue;
-        if (categoryTitle.length == 0) {
-            categoryTitle = sections[(NSUInteger)currentSection].title;
+        if (detail.length == 0) {
+            if (itemTitle.length == 0) continue;
+            detail = itemTitle;
+            itemTitle = nil;
         }
+
         YTKACEWNSection *section = sections[(NSUInteger)currentSection];
+        NSString *haystackTitle = explicitCategory.length != 0 ? explicitCategory : itemTitle;
+        YTKACEWNTopic topic = YTKACEWNTopicForText(haystackTitle, detail);
+        NSString *categoryTitle = explicitCategory;
+        if (categoryTitle.length == 0) {
+            if (topic == YTKACEWNTopicGeneral && currentSection != 0) {
+                categoryTitle = section.title;
+            } else {
+                categoryTitle = YTKACEWNTitleForTopic(topic);
+            }
+        }
         YTKACEWNCategory *category = nil;
         for (YTKACEWNCategory *existing in section.categories) {
             if ([existing.title isEqualToString:categoryTitle]) {
@@ -259,22 +365,30 @@ static YTKACEWNRelease *YTKACEWNParseRelease(NSDictionary *dictionary) {
         if (category == nil) {
             category = [YTKACEWNCategory new];
             category.title = categoryTitle;
+            category.topic = topic;
             [section.categories addObject:category];
         }
-        [category.details addObject:detail];
+        YTKACEWNItem *item = [YTKACEWNItem new];
+        item.title = itemTitle;
+        item.text = detail;
+        [category.items addObject:item];
     }
 
     NSUInteger total = 0;
-    for (YTKACEWNSection *section in sections) {
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        YTKACEWNSection *section = sections[i];
         for (YTKACEWNCategory *category in section.categories) {
-            YTKACEWNApplyStyle(category, (NSInteger)[sections indexOfObject:section]);
-            total += category.details.count;
+            YTKACEWNApplyStyle(category, (NSInteger)i);
+            total += category.items.count;
         }
     }
     if (total == 0) {
         YTKACEWNCategory *fallback = [YTKACEWNCategory new];
         fallback.title = @"YTKACE";
-        [fallback.details addObject:YTKACELocalized(@"Improvements and fixes. Thanks for updating.")];
+        fallback.topic = YTKACEWNTopicGeneral;
+        YTKACEWNItem *item = [YTKACEWNItem new];
+        item.text = YTKACELocalized(@"Improvements and fixes. Thanks for updating.");
+        [fallback.items addObject:item];
         YTKACEWNApplyStyle(fallback, 0);
         [sections[0].categories addObject:fallback];
     }
@@ -408,7 +522,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
                                                forAxis:UILayoutConstraintAxisHorizontal];
 
         UILabel *count = [UILabel new];
-        count.text = [NSString stringWithFormat:@"%lu", (unsigned long)category.details.count];
+        count.text = [NSString stringWithFormat:@"%lu", (unsigned long)category.items.count];
         count.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightMedium];
         count.textColor = [UIColor colorWithWhite:1.0 alpha:0.35];
         [count setContentCompressionResistancePriority:UILayoutPriorityRequired
@@ -425,7 +539,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         body.axis = UILayoutConstraintAxisVertical;
         body.spacing = 0.0;
         CGFloat hairline = 1.0 / MAX(1.0, UIScreen.mainScreen.scale);
-        [category.details enumerateObjectsUsingBlock:^(NSString *detail, NSUInteger index, BOOL *stop) {
+        [category.items enumerateObjectsUsingBlock:^(YTKACEWNItem *item, NSUInteger index, BOOL *stop) {
             (void)stop;
             if (index > 0) {
                 UIView *separator = [UIView new];
@@ -445,11 +559,25 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
             label.numberOfLines = 0;
             NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
             paragraph.lineSpacing = 3.0;
-            label.attributedText = [[NSAttributedString alloc] initWithString:detail attributes:@{
-                NSFontAttributeName: [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.78],
-                NSParagraphStyleAttributeName: paragraph,
-            }];
+            NSString *text = item.title.length != 0
+                ? [NSString stringWithFormat:@"%@: %@", item.title, item.text]
+                : item.text;
+            NSMutableAttributedString *attributed = [[NSMutableAttributedString alloc]
+                initWithString:text attributes:@{
+                    NSFontAttributeName: [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular],
+                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.78],
+                    NSParagraphStyleAttributeName: paragraph,
+                }];
+            if (item.title.length != 0) {
+                NSRange titleRange = NSMakeRange(0, item.title.length + 1);
+                [attributed addAttribute:NSFontAttributeName
+                                    value:[UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold]
+                                    range:titleRange];
+                [attributed addAttribute:NSForegroundColorAttributeName
+                                    value:[UIColor colorWithWhite:1.0 alpha:0.95]
+                                    range:titleRange];
+            }
+            label.attributedText = attributed;
             [row addSubview:dot];
             [row addSubview:label];
             [NSLayoutConstraint activateConstraints:@[
@@ -489,6 +617,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 @property (nonatomic, strong) UIView *logoWrap;
 @property (nonatomic, strong) UIStackView *headerStack;
 @property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *forkLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
 @property (nonatomic, strong) UIView *pillsWrap;
 @property (nonatomic, strong) UIView *tabsView;
@@ -627,6 +756,16 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     title.numberOfLines = 1;
     _titleLabel = title;
 
+    UILabel *fork = [UILabel new];
+    fork.text = @"(Fork @PONCE54958)";
+    fork.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    fork.textColor = YTKACEWNColor(0.65, 0.52, 1.00);
+    fork.textAlignment = NSTextAlignmentCenter;
+    fork.numberOfLines = 1;
+    fork.adjustsFontSizeToFitWidth = YES;
+    fork.minimumScaleFactor = 0.75;
+    _forkLabel = fork;
+
     UILabel *subtitle = [UILabel new];
     NSDateFormatter *dateFormatter = [NSDateFormatter new];
     dateFormatter.dateStyle = NSDateFormatterMediumStyle;
@@ -718,14 +857,15 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     _tabButtons = tabButtons;
 
     UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[
-        logoWrap, title, subtitle, pillsWrap, tabsView,
+        logoWrap, title, fork, subtitle, pillsWrap, tabsView,
     ]];
     header.translatesAutoresizingMaskIntoConstraints = NO;
     header.axis = UILayoutConstraintAxisVertical;
     header.alignment = UIStackViewAlignmentFill;
     header.spacing = 0.0;
     [header setCustomSpacing:12.0 afterView:logoWrap];
-    [header setCustomSpacing:5.0 afterView:title];
+    [header setCustomSpacing:2.0 afterView:title];
+    [header setCustomSpacing:4.0 afterView:fork];
     [header setCustomSpacing:14.0 afterView:subtitle];
     [header setCustomSpacing:16.0 afterView:pillsWrap];
     [sheet addSubview:header];
@@ -911,6 +1051,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     self.logoHeightConstraint.constant = compact ? 0.0 : 64.0;
     self.titleLabel.font = [UIFont systemFontOfSize:(compact ? 20.0 : 27.0)
                                              weight:UIFontWeightHeavy];
+    self.forkLabel.font = [UIFont systemFontOfSize:(compact ? 12.5 : 14.0)
+                                            weight:UIFontWeightSemibold];
     self.subtitleLabel.font = [UIFont systemFontOfSize:(compact ? 12.5 : 14.5)
                                                 weight:UIFontWeightMedium];
     self.dragHeightConstraint.constant = compact ? 24.0 : 28.0;
@@ -931,7 +1073,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
                                        weight:UIFontWeightSemibold];
     for (UIButton *button in self.tabButtons) button.titleLabel.font = tabFont;
     [self.headerStack setCustomSpacing:(compact ? 4.0 : 12.0) afterView:self.logoWrap];
-    [self.headerStack setCustomSpacing:(compact ? 2.0 : 5.0) afterView:self.titleLabel];
+    [self.headerStack setCustomSpacing:(compact ? 1.0 : 2.0) afterView:self.titleLabel];
+    [self.headerStack setCustomSpacing:(compact ? 2.0 : 4.0) afterView:self.forkLabel];
     [self.headerStack setCustomSpacing:(compact ? 8.0 : 14.0) afterView:self.subtitleLabel];
     [self.headerStack setCustomSpacing:(compact ? 8.0 : 16.0) afterView:self.pillsWrap];
     self.sheet.layer.cornerRadius = compact ? 26.0 : 32.0;

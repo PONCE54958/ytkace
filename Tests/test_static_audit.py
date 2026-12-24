@@ -330,6 +330,17 @@ class StaticAuditTests(unittest.TestCase):
         self.assertIn("PRIVACY.md", index)
         self.assertIn("docs/PRIVACY.md", read(ROOT / "README.md"))
 
+    def test_whats_new_labels_fork_and_groups_topics(self):
+        source = read(TWEAK / "Features" / "Onboarding" / "WhatsNew.mm")
+        self.assertIn('@"(Fork @PONCE54958)"', source)
+        self.assertIn("YTKACEWNTopicForText", source)
+        self.assertIn("YTKACEWNTitleForTopic", source)
+        for key in ('@"Interface"', '@"Playback"', '@"Downloads"', '@"General"'):
+            self.assertIn(key, source)
+        template = read(ROOT / "RELEASE_NOTES.es.md")
+        self.assertIn("\n---\n", template)
+        self.assertNotIn("- Tweak:", template)
+
     def test_release_workflow_has_no_overwrite_path(self):
         self.assertFalse((ROOT / ".github" / "workflows" / "publish-ipa.yml").exists())
         workflow = read(ROOT / ".github" / "workflows" / "build-ipa.yml")
