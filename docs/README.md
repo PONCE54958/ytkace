@@ -1,5 +1,10 @@
 # `docs/` — qué hay aquí y por dónde empezar
 
+> **Biblioteca central de referencias:** lo transversal de UI/UX de apps iOS vive también en
+> la biblioteca privada [`PONCE54958/referencias`](https://github.com/PONCE54958/referencias),
+> sección `apps-ios/`. Este repo se queda con lo operativo: las tareas, el estado y lo que
+> toca a este código.
+
 Este índice existe porque un documento que nadie encuentra no sirve. Si vienes a
 trabajar en este repositorio, lee esta página primero: dice qué documento contesta
 qué pregunta y cuál es el siguiente paso real.
