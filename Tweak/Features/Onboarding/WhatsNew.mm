@@ -1075,7 +1075,7 @@ static void YTKACEFetchWhatsNew(void) {
             if (matched == nil) {
                 YTKACEDebugLog(@"whatsnew", @"no notes for %@, using fallback", YTKACEBuild);
             }
-            YTKACEWNRelease *release = YTKACEWNParseRelease(matched ?: @{});
+            YTKACEWNRelease *release = matched != nil ? YTKACEWNParseRelease(matched) : YTKACEWNFallbackRelease();
             YTKACEWhatsNewRetry(release, 0);
         });
     }] resume];
