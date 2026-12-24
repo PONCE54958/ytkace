@@ -58,7 +58,10 @@ Notas de implementación:
 - La hoja **Novedades** (`WhatsNew.mm`) usa la misma receta de panel con un
   scrim de contraste 0.82 para que el rediseño oscuro y sus tarjetas se lean
   igual sobre cualquier fondo; si no hay vidrio disponible, usa un fondo oscuro
-  opaco.
+  opaco. Es una tarjeta flotante con 16 pt de margen sobre el safe area de la
+  ventana, ancho máximo 480 pt y alto máximo 780 pt: la cabecera y el pie
+  (Continuar + Versiones) quedan fijos, las tarjetas scrollean dentro y la
+  altura se adapta al contenido; en pantallas bajas o en horizontal se compacta.
 - Nunca se oculta una vista para que aparezca el vidrio: Share y las hojas
   retiran efectos y rellenos del sistema, dejando visibles filas, botones y
   etiquetas.

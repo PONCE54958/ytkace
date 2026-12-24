@@ -309,7 +309,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self != nil) {
-        self.layer.cornerRadius = 18.0;
+        self.layer.cornerRadius = 16.0;
         self.layer.cornerCurve = kCACornerCurveContinuous;
         self.layer.masksToBounds = YES;
         self.layer.borderWidth = 1.0;
@@ -326,7 +326,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         letter.text = @"Y";
         letter.textAlignment = NSTextAlignmentCenter;
         letter.textColor = UIColor.whiteColor;
-        letter.font = [UIFont systemFontOfSize:46.0 weight:UIFontWeightHeavy];
+        letter.font = [UIFont systemFontOfSize:38.0 weight:UIFontWeightHeavy];
         letter.layer.shadowColor = YTKACEAccentColor().CGColor;
         letter.layer.shadowRadius = 9.0;
         letter.layer.shadowOpacity = 0.85;
@@ -359,14 +359,14 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     self = [super initWithFrame:CGRectZero];
     if (self != nil) {
         self.backgroundColor = tint;
-        self.layer.cornerRadius = 10.0;
+        self.layer.cornerRadius = 9.0;
         self.layer.cornerCurve = kCACornerCurveContinuous;
         UIImageView *icon = [UIImageView new];
         icon.translatesAutoresizingMaskIntoConstraints = NO;
         icon.contentMode = UIViewContentModeScaleAspectFit;
         icon.tintColor = UIColor.whiteColor;
         UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration
-            configurationWithPointSize:17.0 weight:UIImageSymbolWeightSemibold];
+            configurationWithPointSize:15.0 weight:UIImageSymbolWeightSemibold];
         icon.image = [[UIImage systemImageNamed:symbol] imageWithConfiguration:configuration];
         [self addSubview:icon];
         [NSLayoutConstraint activateConstraints:@[
@@ -388,20 +388,20 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     if (self != nil) {
         self.translatesAutoresizingMaskIntoConstraints = NO;
         self.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.07];
-        self.layer.cornerRadius = 20.0;
+        self.layer.cornerRadius = 18.0;
         self.layer.cornerCurve = kCACornerCurveContinuous;
 
         YTKACEWNIconTile *tile = [[YTKACEWNIconTile alloc] initWithSymbol:category.symbol
                                                                       tint:category.tint];
         tile.translatesAutoresizingMaskIntoConstraints = NO;
         [NSLayoutConstraint activateConstraints:@[
-            [tile.widthAnchor constraintEqualToConstant:38.0],
-            [tile.heightAnchor constraintEqualToConstant:38.0],
+            [tile.widthAnchor constraintEqualToConstant:34.0],
+            [tile.heightAnchor constraintEqualToConstant:34.0],
         ]];
 
         UILabel *title = [UILabel new];
         title.text = category.title;
-        title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
+        title.font = [UIFont systemFontOfSize:16.5 weight:UIFontWeightBold];
         title.textColor = UIColor.whiteColor;
         title.numberOfLines = 2;
         [title setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
@@ -409,7 +409,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 
         UILabel *count = [UILabel new];
         count.text = [NSString stringWithFormat:@"%lu", (unsigned long)category.details.count];
-        count.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+        count.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightMedium];
         count.textColor = [UIColor colorWithWhite:1.0 alpha:0.35];
         [count setContentCompressionResistancePriority:UILayoutPriorityRequired
                                                forAxis:UILayoutConstraintAxisHorizontal];
@@ -419,7 +419,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[tile, title, spacer, count]];
         header.axis = UILayoutConstraintAxisHorizontal;
         header.alignment = UIStackViewAlignmentCenter;
-        header.spacing = 12.0;
+        header.spacing = 11.0;
 
         UIStackView *body = [UIStackView new];
         body.axis = UILayoutConstraintAxisVertical;
@@ -439,28 +439,28 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
             UIView *dot = [UIView new];
             dot.translatesAutoresizingMaskIntoConstraints = NO;
             dot.backgroundColor = category.tint;
-            dot.layer.cornerRadius = 3.5;
+            dot.layer.cornerRadius = 3.25;
             UILabel *label = [UILabel new];
             label.translatesAutoresizingMaskIntoConstraints = NO;
             label.numberOfLines = 0;
             NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
             paragraph.lineSpacing = 3.0;
             label.attributedText = [[NSAttributedString alloc] initWithString:detail attributes:@{
-                NSFontAttributeName: [UIFont systemFontOfSize:15.5 weight:UIFontWeightRegular],
+                NSFontAttributeName: [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular],
                 NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.78],
                 NSParagraphStyleAttributeName: paragraph,
             }];
             [row addSubview:dot];
             [row addSubview:label];
             [NSLayoutConstraint activateConstraints:@[
-                [label.topAnchor constraintEqualToAnchor:row.topAnchor constant:10.0],
-                [label.bottomAnchor constraintEqualToAnchor:row.bottomAnchor constant:-10.0],
+                [label.topAnchor constraintEqualToAnchor:row.topAnchor constant:9.0],
+                [label.bottomAnchor constraintEqualToAnchor:row.bottomAnchor constant:-9.0],
                 [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:18.0],
                 [label.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
                 [dot.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:1.0],
                 [dot.topAnchor constraintEqualToAnchor:label.topAnchor constant:7.0],
-                [dot.widthAnchor constraintEqualToConstant:7.0],
-                [dot.heightAnchor constraintEqualToConstant:7.0],
+                [dot.widthAnchor constraintEqualToConstant:6.5],
+                [dot.heightAnchor constraintEqualToConstant:6.5],
             ]];
             [body addArrangedSubview:row];
         }];
@@ -468,13 +468,13 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[header, body]];
         content.translatesAutoresizingMaskIntoConstraints = NO;
         content.axis = UILayoutConstraintAxisVertical;
-        content.spacing = 12.0;
+        content.spacing = 10.0;
         [self addSubview:content];
         [NSLayoutConstraint activateConstraints:@[
-            [content.topAnchor constraintEqualToAnchor:self.topAnchor constant:15.0],
-            [content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-15.0],
-            [content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:16.0],
-            [content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-16.0],
+            [content.topAnchor constraintEqualToAnchor:self.topAnchor constant:14.0],
+            [content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-14.0],
+            [content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:14.0],
+            [content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-14.0],
         ]];
     }
     return self;
@@ -495,6 +495,22 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 @property (nonatomic, strong) UIScrollView *scroll;
 @property (nonatomic, strong) UIStackView *cardsStack;
 @property (nonatomic, strong) NSArray<UIButton *> *tabButtons;
+@property (nonatomic, strong) UIButton *continueButton;
+@property (nonatomic, strong) UIButton *releasesButton;
+@property (nonatomic, strong) NSLayoutConstraint *sheetWidthConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *sheetTopConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *sheetBottomConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *logoWidthConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *logoHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *dragHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *headerTopConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *scrollTopConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *tabsHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *continueHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *releasesHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *footerTopConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *releasesTopConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *footerBottomConstraint;
 @property (nonatomic, assign) NSUInteger selectedSection;
 @property (nonatomic, assign) BOOL compactLayout;
 @property (nonatomic, assign) BOOL dismissing;
@@ -507,6 +523,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 - (UIView *)emptyCardForSection:(YTKACEWNSection *)section;
 - (void)dismissWithCompletion:(void (^ _Nullable)(void))completion;
 - (void)handlePan:(UIPanGestureRecognizer *)pan;
+- (void)updateScreenInsets;
+- (void)applyCompactLayout:(BOOL)compact;
 @end
 
 @implementation YTKACEWNPanel
@@ -521,24 +539,31 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     self.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
+    // A floating card: 16 pt inside the window's safe area on every side,
+    // capped in width and height. The internal layout is content-driven, so
+    // short sections make a shorter sheet and long ones scroll.
     UIView *sheet = [UIView new];
     sheet.translatesAutoresizingMaskIntoConstraints = NO;
-    sheet.layer.cornerRadius = 34.0;
+    const CGFloat hairline = 1.0 / MAX(1.0, UIScreen.mainScreen.scale);
+    sheet.layer.cornerRadius = 32.0;
     sheet.layer.cornerCurve = kCACornerCurveContinuous;
-    sheet.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
-        kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+    sheet.layer.borderWidth = hairline;
+    sheet.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.08].CGColor;
     sheet.clipsToBounds = YES;
     sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self addSubview:sheet];
     _sheet = sheet;
-    NSLayoutConstraint *fullWidth = [sheet.widthAnchor constraintEqualToAnchor:self.widthAnchor];
-    fullWidth.priority = UILayoutPriorityDefaultHigh;
+
+    _sheetWidthConstraint = [sheet.widthAnchor constraintEqualToConstant:
+        MIN(480.0, MAX(240.0, CGRectGetWidth(frame) - 32.0))];
+    _sheetTopConstraint = [sheet.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor constant:16.0];
+    _sheetBottomConstraint = [sheet.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-16.0];
     [NSLayoutConstraint activateConstraints:@[
         [sheet.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
-        [sheet.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-        fullWidth,
-        [sheet.widthAnchor constraintLessThanOrEqualToConstant:560.0],
-        [sheet.topAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.topAnchor constant:8.0],
+        _sheetWidthConstraint,
+        _sheetBottomConstraint,
+        _sheetTopConstraint,
+        [sheet.heightAnchor constraintLessThanOrEqualToConstant:780.0],
     ]];
 
     BOOL hasGlass = YTKACEApplyGlassBackground(sheet, YES);
@@ -558,20 +583,21 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     UIView *grabber = [UIView new];
     grabber.translatesAutoresizingMaskIntoConstraints = NO;
     grabber.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.35];
-    grabber.layer.cornerRadius = 2.5;
+    grabber.layer.cornerRadius = 2.25;
     [dragArea addSubview:grabber];
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
                                                                           action:@selector(handlePan:)];
     [dragArea addGestureRecognizer:pan];
+    _dragHeightConstraint = [dragArea.heightAnchor constraintEqualToConstant:28.0];
     [NSLayoutConstraint activateConstraints:@[
         [dragArea.topAnchor constraintEqualToAnchor:sheet.topAnchor],
         [dragArea.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
         [dragArea.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
-        [dragArea.heightAnchor constraintEqualToConstant:30.0],
-        [grabber.topAnchor constraintEqualToAnchor:dragArea.topAnchor constant:10.0],
+        _dragHeightConstraint,
+        [grabber.topAnchor constraintEqualToAnchor:dragArea.topAnchor constant:9.0],
         [grabber.centerXAnchor constraintEqualToAnchor:dragArea.centerXAnchor],
-        [grabber.widthAnchor constraintEqualToConstant:38.0],
-        [grabber.heightAnchor constraintEqualToConstant:5.0],
+        [grabber.widthAnchor constraintEqualToConstant:36.0],
+        [grabber.heightAnchor constraintEqualToConstant:4.5],
     ]];
 
     // Header: app mark, title, version/date, counters, tabs.
@@ -580,18 +606,20 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     UIView *logoWrap = [UIView new];
     logoWrap.translatesAutoresizingMaskIntoConstraints = NO;
     [logoWrap addSubview:logo];
+    _logoWidthConstraint = [logo.widthAnchor constraintEqualToConstant:64.0];
+    _logoHeightConstraint = [logo.heightAnchor constraintEqualToConstant:64.0];
     [NSLayoutConstraint activateConstraints:@[
         [logo.topAnchor constraintEqualToAnchor:logoWrap.topAnchor],
         [logo.bottomAnchor constraintEqualToAnchor:logoWrap.bottomAnchor],
         [logo.centerXAnchor constraintEqualToAnchor:logoWrap.centerXAnchor],
-        [logo.widthAnchor constraintEqualToConstant:74.0],
-        [logo.heightAnchor constraintEqualToConstant:74.0],
+        _logoWidthConstraint,
+        _logoHeightConstraint,
     ]];
     _logoWrap = logoWrap;
 
     UILabel *title = [UILabel new];
     title.text = YTKACELocalized(@"What's new in YTKACE");
-    title.font = [UIFont systemFontOfSize:29.0 weight:UIFontWeightHeavy];
+    title.font = [UIFont systemFontOfSize:27.0 weight:UIFontWeightHeavy];
     title.textColor = UIColor.whiteColor;
     title.textAlignment = NSTextAlignmentCenter;
     title.adjustsFontSizeToFitWidth = YES;
@@ -607,10 +635,12 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     subtitle.text = dateText.length != 0
         ? [NSString stringWithFormat:@"v%@ · %@", release.version, dateText]
         : [NSString stringWithFormat:@"v%@", release.version];
-    subtitle.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+    subtitle.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightMedium];
     subtitle.textColor = [UIColor colorWithWhite:1.0 alpha:0.55];
     subtitle.textAlignment = NSTextAlignmentCenter;
     subtitle.numberOfLines = 1;
+    subtitle.adjustsFontSizeToFitWidth = YES;
+    subtitle.minimumScaleFactor = 0.75;
     _subtitleLabel = subtitle;
 
     NSArray<YTKACEWNSection *> *sections = release.sections;
@@ -633,7 +663,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     pills.translatesAutoresizingMaskIntoConstraints = NO;
     pills.axis = UILayoutConstraintAxisHorizontal;
     pills.alignment = UIStackViewAlignmentCenter;
-    pills.spacing = 10.0;
+    pills.distribution = UIStackViewDistributionFill;
+    pills.spacing = 8.0;
     [pillsWrap addSubview:pills];
     [NSLayoutConstraint activateConstraints:@[
         [pills.topAnchor constraintEqualToAnchor:pillsWrap.topAnchor],
@@ -647,7 +678,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     UIView *tabsView = [UIView new];
     tabsView.translatesAutoresizingMaskIntoConstraints = NO;
     tabsView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
-    tabsView.layer.cornerRadius = 15.0;
+    tabsView.layer.cornerRadius = 14.0;
     tabsView.layer.cornerCurve = kCACornerCurveContinuous;
     NSMutableArray<UIButton *> *tabButtons = [NSMutableArray array];
     NSMutableArray<UIView *> *tabItems = [NSMutableArray array];
@@ -655,10 +686,11 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.tag = (NSInteger)i;
         [button setTitle:sections[i].title forState:UIControlStateNormal];
-        button.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        button.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
         button.titleLabel.adjustsFontSizeToFitWidth = YES;
         button.titleLabel.minimumScaleFactor = 0.65;
-        button.layer.cornerRadius = 12.0;
+        button.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        button.layer.cornerRadius = 11.0;
         button.layer.cornerCurve = kCACornerCurveContinuous;
         __weak YTKACEWNPanel *weakSelf = self;
         [button addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
@@ -674,8 +706,9 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     tabs.distribution = UIStackViewDistributionFillEqually;
     tabs.spacing = 0.0;
     [tabsView addSubview:tabs];
+    _tabsHeightConstraint = [tabsView.heightAnchor constraintEqualToConstant:44.0];
     [NSLayoutConstraint activateConstraints:@[
-        [tabsView.heightAnchor constraintEqualToConstant:46.0],
+        _tabsHeightConstraint,
         [tabs.topAnchor constraintEqualToAnchor:tabsView.topAnchor constant:3.0],
         [tabs.bottomAnchor constraintEqualToAnchor:tabsView.bottomAnchor constant:-3.0],
         [tabs.leadingAnchor constraintEqualToAnchor:tabsView.leadingAnchor constant:3.0],
@@ -691,22 +724,24 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     header.axis = UILayoutConstraintAxisVertical;
     header.alignment = UIStackViewAlignmentFill;
     header.spacing = 0.0;
-    [header setCustomSpacing:14.0 afterView:logoWrap];
-    [header setCustomSpacing:6.0 afterView:title];
-    [header setCustomSpacing:16.0 afterView:subtitle];
-    [header setCustomSpacing:20.0 afterView:pillsWrap];
+    [header setCustomSpacing:12.0 afterView:logoWrap];
+    [header setCustomSpacing:5.0 afterView:title];
+    [header setCustomSpacing:14.0 afterView:subtitle];
+    [header setCustomSpacing:16.0 afterView:pillsWrap];
     [sheet addSubview:header];
     _headerStack = header;
+    _headerTopConstraint = [header.topAnchor constraintEqualToAnchor:dragArea.bottomAnchor constant:8.0];
     [NSLayoutConstraint activateConstraints:@[
-        [header.topAnchor constraintEqualToAnchor:dragArea.bottomAnchor constant:4.0],
-        [header.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor constant:20.0],
-        [header.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor constant:-20.0],
+        _headerTopConstraint,
+        [header.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor constant:18.0],
+        [header.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor constant:-18.0],
     ]];
 
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    scroll.showsVerticalScrollIndicator = NO;
-    scroll.alwaysBounceVertical = YES;
+    scroll.showsVerticalScrollIndicator = YES;
+    scroll.indicatorStyle = UIScrollViewIndicatorStyleWhite;
+    scroll.alwaysBounceVertical = NO;
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [sheet addSubview:scroll];
     _scroll = scroll;
@@ -716,23 +751,23 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     cards.spacing = 12.0;
     [scroll addSubview:cards];
     _cardsStack = cards;
-    NSLayoutConstraint *cardStackWidth = [cards.widthAnchor
-        constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-32.0];
-    cardStackWidth.priority = 999.0;
+    _scrollTopConstraint = [scroll.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:6.0];
+    NSLayoutConstraint *fitHeight = [scroll.heightAnchor constraintEqualToAnchor:cards.heightAnchor
+                                                                       constant:28.0];
+    fitHeight.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [scroll.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:8.0],
+        _scrollTopConstraint,
         [scroll.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
-        [cards.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:4.0],
-        [cards.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24.0],
-        [cards.centerXAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.centerXAnchor],
-        [cards.leadingAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:16.0],
-        [cards.trailingAnchor constraintLessThanOrEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-16.0],
-        cardStackWidth,
-        [cards.widthAnchor constraintLessThanOrEqualToConstant:520.0],
+        [scroll.contentLayoutGuide.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
+        [cards.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:8.0],
+        [cards.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-20.0],
+        [cards.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:16.0],
+        [cards.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-16.0],
     ]];
+    fitHeight.active = YES;
 
-    // Fixed footer with the main button and the Releases link.
+    // Fixed footer: the main button stays reachable while only the cards scroll.
     UIView *footer = [UIView new];
     footer.translatesAutoresizingMaskIntoConstraints = NO;
     footer.backgroundColor = UIColor.clearColor;
@@ -750,12 +785,21 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     fadeLayer.startPoint = CGPointMake(0.5, 0.0);
     fadeLayer.endPoint = CGPointMake(0.5, 1.0);
     [footer addSubview:fade];
-    fade.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
         [fade.topAnchor constraintEqualToAnchor:footer.topAnchor],
         [fade.bottomAnchor constraintEqualToAnchor:footer.bottomAnchor],
         [fade.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor],
         [fade.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor],
+    ]];
+    UIView *separator = [UIView new];
+    separator.translatesAutoresizingMaskIntoConstraints = NO;
+    separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
+    [footer addSubview:separator];
+    [NSLayoutConstraint activateConstraints:@[
+        [separator.topAnchor constraintEqualToAnchor:footer.topAnchor],
+        [separator.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor],
+        [separator.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor],
+        [separator.heightAnchor constraintEqualToConstant:hairline],
     ]];
 
     UIButton *continueButton = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -764,17 +808,18 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     [continueButton setTitleColor:UIColor.blackColor forState:UIControlStateNormal];
     continueButton.titleLabel.font = [UIFont systemFontOfSize:17.5 weight:UIFontWeightBold];
     continueButton.backgroundColor = UIColor.whiteColor;
-    continueButton.layer.cornerRadius = 27.0;
+    continueButton.layer.cornerRadius = 25.0;
     continueButton.layer.cornerCurve = kCACornerCurveContinuous;
     __weak YTKACEWNPanel *weakPanel = self;
     [continueButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
         [weakPanel dismissWithCompletion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
+    _continueButton = continueButton;
 
     UIButton *releasesButton = [UIButton buttonWithType:UIButtonTypeSystem];
     releasesButton.translatesAutoresizingMaskIntoConstraints = NO;
     UIImageSymbolConfiguration *releasesConfig = [UIImageSymbolConfiguration
-        configurationWithPointSize:14.0 weight:UIImageSymbolWeightSemibold];
+        configurationWithPointSize:13.0 weight:UIImageSymbolWeightSemibold];
     [releasesButton setImage:[[UIImage systemImageNamed:@"clock.arrow.circlepath"]
         imageWithConfiguration:releasesConfig] forState:UIControlStateNormal];
     [releasesButton setTitle:[@"  " stringByAppendingString:YTKACELocalized(@"Releases")]
@@ -794,58 +839,146 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
             }
         }];
     }] forControlEvents:UIControlEventTouchUpInside];
+    _releasesButton = releasesButton;
 
     [footer addSubview:continueButton];
     [footer addSubview:releasesButton];
+    _footerTopConstraint = [continueButton.topAnchor constraintEqualToAnchor:footer.topAnchor constant:14.0];
+    _continueHeightConstraint = [continueButton.heightAnchor constraintEqualToConstant:50.0];
+    _releasesTopConstraint = [releasesButton.topAnchor constraintEqualToAnchor:continueButton.bottomAnchor
+                                                                        constant:4.0];
+    _releasesHeightConstraint = [releasesButton.heightAnchor constraintEqualToConstant:34.0];
+    _footerBottomConstraint = [releasesButton.bottomAnchor constraintEqualToAnchor:footer.bottomAnchor
+                                                                           constant:-8.0];
     [NSLayoutConstraint activateConstraints:@[
         [footer.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
         [footer.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
         [footer.bottomAnchor constraintEqualToAnchor:sheet.bottomAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:footer.topAnchor],
-        [continueButton.topAnchor constraintEqualToAnchor:footer.topAnchor constant:22.0],
-        [continueButton.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor constant:20.0],
-        [continueButton.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor constant:-20.0],
-        [continueButton.heightAnchor constraintEqualToConstant:54.0],
-        [releasesButton.topAnchor constraintEqualToAnchor:continueButton.bottomAnchor constant:5.0],
+        _footerTopConstraint,
+        [continueButton.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor constant:18.0],
+        [continueButton.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor constant:-18.0],
+        _continueHeightConstraint,
+        _releasesTopConstraint,
         [releasesButton.centerXAnchor constraintEqualToAnchor:footer.centerXAnchor],
-        [releasesButton.heightAnchor constraintEqualToConstant:36.0],
-        [releasesButton.bottomAnchor constraintEqualToAnchor:sheet.safeAreaLayoutGuide.bottomAnchor constant:-4.0],
+        _releasesHeightConstraint,
+        _footerBottomConstraint,
     ]];
 
+    [self applyCompactLayout:CGRectGetHeight(frame) < 600.0];
     [self selectSection:0];
     return self;
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self setNeedsLayout];
+}
+
+- (void)safeAreaInsetsDidChange {
+    [super safeAreaInsetsDidChange];
+    [self setNeedsLayout];
+}
+
+- (void)updateScreenInsets {
+    UIEdgeInsets insets = self.safeAreaInsets;
+    UIWindow *window = self.window;
+    if (window != nil) {
+        UIEdgeInsets windowInsets = window.safeAreaInsets;
+        insets.top = MAX(insets.top, windowInsets.top);
+        insets.left = MAX(insets.left, windowInsets.left);
+        insets.bottom = MAX(insets.bottom, windowInsets.bottom);
+        insets.right = MAX(insets.right, windowInsets.right);
+        UIView *rootView = window.rootViewController.view;
+        if (rootView != nil) {
+            UIEdgeInsets rootInsets = rootView.safeAreaInsets;
+            insets.top = MAX(insets.top, rootInsets.top);
+            insets.left = MAX(insets.left, rootInsets.left);
+            insets.bottom = MAX(insets.bottom, rootInsets.bottom);
+            insets.right = MAX(insets.right, rootInsets.right);
+        }
+    }
+    CGFloat availableWidth = CGRectGetWidth(self.bounds) - insets.left - insets.right - 32.0;
+    self.sheetWidthConstraint.constant = MAX(240.0, MIN(480.0, availableWidth));
+    self.sheetTopConstraint.constant = insets.top + 16.0;
+    self.sheetBottomConstraint.constant = -(insets.bottom + 16.0);
+}
+
+- (void)applyCompactLayout:(BOOL)compact {
+    self.compactLayout = compact;
+    self.logoWrap.hidden = compact;
+    self.logoWidthConstraint.constant = compact ? 0.0 : 64.0;
+    self.logoHeightConstraint.constant = compact ? 0.0 : 64.0;
+    self.titleLabel.font = [UIFont systemFontOfSize:(compact ? 20.0 : 27.0)
+                                             weight:UIFontWeightHeavy];
+    self.subtitleLabel.font = [UIFont systemFontOfSize:(compact ? 12.5 : 14.5)
+                                                weight:UIFontWeightMedium];
+    self.dragHeightConstraint.constant = compact ? 24.0 : 28.0;
+    self.headerTopConstraint.constant = compact ? 2.0 : 8.0;
+    self.scrollTopConstraint.constant = compact ? 4.0 : 6.0;
+    self.tabsHeightConstraint.constant = compact ? 36.0 : 44.0;
+    self.continueHeightConstraint.constant = compact ? 44.0 : 50.0;
+    self.continueButton.layer.cornerRadius = self.continueHeightConstraint.constant / 2.0;
+    self.continueButton.titleLabel.font = [UIFont systemFontOfSize:(compact ? 16.0 : 17.5)
+                                                            weight:UIFontWeightBold];
+    self.releasesHeightConstraint.constant = compact ? 30.0 : 34.0;
+    self.releasesButton.titleLabel.font = [UIFont systemFontOfSize:(compact ? 13.0 : 14.0)
+                                                            weight:UIFontWeightSemibold];
+    self.footerTopConstraint.constant = compact ? 8.0 : 14.0;
+    self.releasesTopConstraint.constant = compact ? 2.0 : 4.0;
+    self.footerBottomConstraint.constant = compact ? -6.0 : -8.0;
+    UIFont *tabFont = [UIFont systemFontOfSize:(compact ? 12.5 : 13.5)
+                                       weight:UIFontWeightSemibold];
+    for (UIButton *button in self.tabButtons) button.titleLabel.font = tabFont;
+    [self.headerStack setCustomSpacing:(compact ? 4.0 : 12.0) afterView:self.logoWrap];
+    [self.headerStack setCustomSpacing:(compact ? 2.0 : 5.0) afterView:self.titleLabel];
+    [self.headerStack setCustomSpacing:(compact ? 8.0 : 14.0) afterView:self.subtitleLabel];
+    [self.headerStack setCustomSpacing:(compact ? 8.0 : 16.0) afterView:self.pillsWrap];
+    self.sheet.layer.cornerRadius = compact ? 26.0 : 32.0;
+    for (UIView *subview in self.sheet.subviews) {
+        if (subview.tag == YTKACEGlassViewTag || subview.tag == YTKACEMaterialViewTag) {
+            subview.layer.cornerRadius = self.sheet.layer.cornerRadius;
+        }
+    }
 }
 
 - (UIView *)pillWithSymbol:(NSString *)symbol title:(NSString *)title color:(UIColor *)color {
     UIView *pill = [UIView new];
     pill.translatesAutoresizingMaskIntoConstraints = NO;
     pill.backgroundColor = [color colorWithAlphaComponent:0.16];
-    pill.layer.cornerRadius = 17.0;
+    pill.layer.cornerRadius = 15.0;
     pill.layer.cornerCurve = kCACornerCurveContinuous;
+    [pill setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
+                                          forAxis:UILayoutConstraintAxisHorizontal];
     UIImageView *icon = [UIImageView new];
     icon.translatesAutoresizingMaskIntoConstraints = NO;
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.tintColor = color;
     UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration
-        configurationWithPointSize:13.0 weight:UIImageSymbolWeightSemibold];
+        configurationWithPointSize:12.0 weight:UIImageSymbolWeightSemibold];
     icon.image = [[UIImage systemImageNamed:symbol] imageWithConfiguration:configuration];
     UILabel *label = [UILabel new];
     label.translatesAutoresizingMaskIntoConstraints = NO;
     label.text = title;
-    label.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    label.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
     label.textColor = color;
+    label.numberOfLines = 1;
+    label.adjustsFontSizeToFitWidth = YES;
+    label.minimumScaleFactor = 0.72;
+    [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
+                                            forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, label]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
     row.axis = UILayoutConstraintAxisHorizontal;
     row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = 6.0;
+    row.spacing = 5.0;
     [pill addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
-        [pill.heightAnchor constraintEqualToConstant:34.0],
-        [row.topAnchor constraintEqualToAnchor:pill.topAnchor constant:7.0],
-        [row.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-7.0],
-        [row.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:13.0],
-        [row.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-13.0],
+        [pill.heightAnchor constraintEqualToConstant:30.0],
+        [row.topAnchor constraintEqualToAnchor:pill.topAnchor constant:6.0],
+        [row.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-6.0],
+        [row.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:11.0],
+        [row.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-11.0],
     ]];
     return pill;
 }
@@ -865,44 +998,50 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     }];
     [self reloadCards];
     [self.scroll setContentOffset:CGPointMake(0.0, -self.scroll.adjustedContentInset.top) animated:NO];
+    [self setNeedsLayout];
+    [UIView animateWithDuration:0.22 delay:0.0
+                        options:UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
+        [self layoutIfNeeded];
+    } completion:nil];
 }
 
 - (UIView *)emptyCardForSection:(YTKACEWNSection *)section {
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.07];
-    card.layer.cornerRadius = 20.0;
+    card.layer.cornerRadius = 18.0;
     card.layer.cornerCurve = kCACornerCurveContinuous;
     YTKACEWNIconTile *tile = [[YTKACEWNIconTile alloc] initWithSymbol:@"checkmark.circle.fill"
                                                                  tint:YTKACEWNColor(0.19, 0.82, 0.35)];
     tile.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
-        [tile.widthAnchor constraintEqualToConstant:38.0],
-        [tile.heightAnchor constraintEqualToConstant:38.0],
+        [tile.widthAnchor constraintEqualToConstant:34.0],
+        [tile.heightAnchor constraintEqualToConstant:34.0],
     ]];
     UILabel *title = [UILabel new];
     title.text = section.title;
-    title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
+    title.font = [UIFont systemFontOfSize:16.5 weight:UIFontWeightBold];
     title.textColor = UIColor.whiteColor;
     UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[tile, title]];
     header.axis = UILayoutConstraintAxisHorizontal;
     header.alignment = UIStackViewAlignmentCenter;
-    header.spacing = 12.0;
+    header.spacing = 11.0;
     UILabel *message = [UILabel new];
     message.text = YTKACELocalized(@"No changes in this section yet.");
-    message.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightRegular];
+    message.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
     message.textColor = [UIColor colorWithWhite:1.0 alpha:0.62];
     message.numberOfLines = 0;
     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[header, message]];
     content.translatesAutoresizingMaskIntoConstraints = NO;
     content.axis = UILayoutConstraintAxisVertical;
-    content.spacing = 12.0;
+    content.spacing = 10.0;
     [card addSubview:content];
     [NSLayoutConstraint activateConstraints:@[
-        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:15.0],
-        [content.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-15.0],
-        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
-        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
+        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:14.0],
+        [content.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
+        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
+        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
     ]];
     return card;
 }
@@ -914,36 +1053,26 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     }
     if (self.releaseInfo.sections.count == 0) return;
     YTKACEWNSection *section = self.releaseInfo.sections[self.selectedSection];
-    NSMutableArray<UIView *> *cards = [NSMutableArray array];
     if (section.categories.count == 0) {
-        [cards addObject:[self emptyCardForSection:section]];
+        [self.cardsStack addArrangedSubview:[self emptyCardForSection:section]];
     } else {
         for (YTKACEWNCategory *category in section.categories) {
-            [cards addObject:[[YTKACEWNCardView alloc] initWithCategory:category]];
+            [self.cardsStack addArrangedSubview:[[YTKACEWNCardView alloc] initWithCategory:category]];
         }
     }
-    [UIView transitionWithView:self.cardsStack duration:0.16
-                       options:UIViewAnimationOptionTransitionCrossDissolve
-                    animations:^{
-        for (UIView *card in cards) [self.cardsStack addArrangedSubview:card];
-        [self.cardsStack layoutIfNeeded];
-    } completion:nil];
+    [self.cardsStack setNeedsLayout];
+    [self.cardsStack layoutIfNeeded];
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (self.headerStack == nil) return;
-    BOOL compact = CGRectGetHeight(self.bounds) < 560.0;
-    if (compact == self.compactLayout) return;
-    self.compactLayout = compact;
-    self.logoWrap.hidden = compact;
-    [self.headerStack setCustomSpacing:(compact ? 4.0 : 14.0) afterView:self.logoWrap];
-    [self.headerStack setCustomSpacing:(compact ? 4.0 : 6.0) afterView:self.titleLabel];
-    [self.headerStack setCustomSpacing:(compact ? 8.0 : 16.0) afterView:self.subtitleLabel];
-    [self.headerStack setCustomSpacing:(compact ? 10.0 : 20.0) afterView:self.pillsWrap];
+    [self updateScreenInsets];
+    BOOL compact = CGRectGetHeight(self.bounds) < 600.0;
+    if (compact != self.compactLayout) [self applyCompactLayout:compact];
 }
 
 - (void)animateIn {
+    [self updateScreenInsets];
     [self layoutIfNeeded];
     CGFloat height = CGRectGetHeight(self.sheet.bounds);
     self.sheet.transform = CGAffineTransformMakeTranslation(0.0, height > 0.0 ? height : 700.0);
@@ -954,6 +1083,8 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
         self.alpha = 1.0;
         self.sheet.transform = CGAffineTransformIdentity;
     } completion:nil];
+    YTKACEDebugLog(@"whatsnew", @"sheet frame %@ bounds %@",
+                   NSStringFromCGRect(self.sheet.frame), NSStringFromCGRect(self.bounds));
 }
 
 - (void)dismissWithCompletion:(void (^ _Nullable)(void))completion {
@@ -962,7 +1093,7 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     [UIView animateWithDuration:0.24 delay:0.0 options:UIViewAnimationOptionCurveEaseIn
                      animations:^{
         self.sheet.transform = CGAffineTransformMakeTranslation(0.0,
-            MAX(CGRectGetHeight(self.sheet.bounds), 1.0));
+            MAX(CGRectGetHeight(self.sheet.bounds), 1.0) + 40.0);
         self.alpha = 0.0;
     } completion:^(__unused BOOL finished) {
         [self removeFromSuperview];
@@ -997,14 +1128,29 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
 #pragma mark - Presentation
 
 static UIWindow *YTKACEWhatsNewKeyWindow(void) {
+    // The main window is the largest foreground window. Some apps keep small
+    // overlay windows around; presenting in one of those would clip the sheet.
+    UIWindow *best = nil;
+    CGFloat bestArea = 0.0;
+    UIWindow *fallback = nil;
+    CGFloat fallbackArea = 0.0;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (scene.activationState != UISceneActivationStateForegroundActive ||
             ![scene isKindOfClass:UIWindowScene.class]) continue;
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (window.isKeyWindow) return window;
+            if (window.hidden || window.alpha < 0.01) continue;
+            CGFloat area = CGRectGetWidth(window.bounds) * CGRectGetHeight(window.bounds);
+            if (fallback == nil || area > fallbackArea) {
+                fallback = window;
+                fallbackArea = area;
+            }
+            if (window.isKeyWindow && area > bestArea) {
+                bestArea = area;
+                best = window;
+            }
         }
     }
-    return nil;
+    return best ?: fallback;
 }
 
 static BOOL YTKACEWhatsNewPresent(YTKACEWNRelease *release) {
