@@ -1424,3 +1424,13 @@ This requires a YouTube restart to take effect." = "✅ Los hooks de recuperaci�
 "Hide Speaker Markers on AirPlay" = "Ocultar marcadores de hablante en AirPlay";
 "Removes the >> that auto captions put where the speaker changes." = "Elimina los >> que ponen los subtítulos automáticos al cambiar de hablante.";
 "Tap a button in ⋯ to rename it." = "Toca un botón en ⋯ para cambiarle el nombre.";
+
+// What's New redesign
+"What's new in YTKACE" = "Novedades de YTKACE";
+"New features" = "Novedades";
+"Fixes" = "Correcciones";
+"Known issues" = "Problemas conocidos";
+"Releases" = "Versiones";
+"new" = "novedades";
+"fixes" = "correcciones";
+"No changes in this section yet." = "Aún no hay cambios en esta sección.";

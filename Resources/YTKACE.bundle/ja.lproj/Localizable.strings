@@ -1441,3 +1441,13 @@ This requires a YouTube restart to take effect." = "✅ 再生の復帰機能は
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "⋯ 内のボタンをタップすると名前を変更できます。";
+
+// What's New redesign
+"What's new in YTKACE" = "YTKACE の新機能";
+"New features" = "新機能";
+"Fixes" = "修正";
+"Known issues" = "既知の問題";
+"Releases" = "リリース";
+"new" = "新着";
+"fixes" = "修正";
+"No changes in this section yet." = "このセクションに変更はまだありません。";

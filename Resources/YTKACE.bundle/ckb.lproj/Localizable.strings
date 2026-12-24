@@ -1441,3 +1441,13 @@ This requires a YouTube restart to take effect." = "✅ چاککەرەکانی �
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "دوگمەیەک لە ⋯ دابگرە بۆ گۆڕینی ناوەکەی.";
+
+// What's New redesign
+"What's new in YTKACE" = "چی نوێیە لە YTKACE";
+"New features" = "تایبەتمەندی نوێ";
+"Fixes" = "چاککردنەکان";
+"Known issues" = "کێشە ناسراوەکان";
+"Releases" = "وەشانەکان";
+"new" = "نوێ";
+"fixes" = "چاککردنەکان";
+"No changes in this section yet." = "هێشتا گۆڕانکاری لەم بەشەدا نییە.";

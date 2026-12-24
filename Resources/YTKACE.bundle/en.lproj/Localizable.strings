@@ -1452,3 +1452,13 @@ This requires a YouTube restart to take effect.";
 "Settings Only" = "Settings Only";
 "Tinted" = "Tinted";
 "Tap a button in ⋯ to rename it." = "Tap a button in ⋯ to rename it.";
+
+// What's New redesign
+"What's new in YTKACE" = "What's new in YTKACE";
+"New features" = "New features";
+"Fixes" = "Fixes";
+"Known issues" = "Known issues";
+"Releases" = "Releases";
+"new" = "new";
+"fixes" = "fixes";
+"No changes in this section yet." = "No changes in this section yet.";

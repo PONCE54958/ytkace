@@ -1441,3 +1441,13 @@ This requires a YouTube restart to take effect." = "✅ 播放恢复钩子将在
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "轻点 ⋯ 中的按钮可重命名。";
+
+// What's New redesign
+"What's new in YTKACE" = "YTKACE 新功能";
+"New features" = "新功能";
+"Fixes" = "修复";
+"Known issues" = "已知问题";
+"Releases" = "版本发布";
+"new" = "新功能";
+"fixes" = "修复";
+"No changes in this section yet." = "此部分暂无更改。";

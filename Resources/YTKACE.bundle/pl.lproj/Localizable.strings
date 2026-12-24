@@ -1424,3 +1424,13 @@ This requires a YouTube restart to take effect." = "✅ Przywracanie odtwarzania
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Stuknij przycisk w ⋯, aby zmienić jego nazwę.";
+
+// What's New redesign
+"What's new in YTKACE" = "Nowości w YTKACE";
+"New features" = "Nowe funkcje";
+"Fixes" = "Poprawki";
+"Known issues" = "Znane problemy";
+"Releases" = "Wydania";
+"new" = "nowe";
+"fixes" = "poprawki";
+"No changes in this section yet." = "Brak zmian w tej sekcji.";

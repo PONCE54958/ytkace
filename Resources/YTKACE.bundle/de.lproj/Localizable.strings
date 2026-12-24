@@ -1441,3 +1441,13 @@ Wird erst nach einem Neustart von YouTube wirksam.";
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Tippe auf eine Taste in ⋯, um sie umzubenennen.";
+
+// What's New redesign
+"What's new in YTKACE" = "Neu in YTKACE";
+"New features" = "Neue Funktionen";
+"Fixes" = "Fehlerbehebungen";
+"Known issues" = "Bekannte Probleme";
+"Releases" = "Versionen";
+"new" = "neu";
+"fixes" = "Fehlerbehebungen";
+"No changes in this section yet." = "Noch keine Änderungen in diesem Bereich.";

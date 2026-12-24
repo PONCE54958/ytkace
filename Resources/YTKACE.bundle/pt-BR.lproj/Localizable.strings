@@ -1399,3 +1399,13 @@
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Toque em um botão em ⋯ para renomeá-lo.";
+
+// What's New redesign
+"What's new in YTKACE" = "Novidades do YTKACE";
+"New features" = "Novos recursos";
+"Fixes" = "Correções";
+"Known issues" = "Problemas conhecidos";
+"Releases" = "Versões";
+"new" = "novidades";
+"fixes" = "correções";
+"No changes in this section yet." = "Nenhuma alteração nesta seção ainda.";

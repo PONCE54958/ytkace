@@ -1441,3 +1441,13 @@ YouTube doit être redémarré pour que cela prenne effet.";
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Touchez un bouton dans ⋯ pour le renommer.";
+
+// What's New redesign
+"What's new in YTKACE" = "Nouveautés de YTKACE";
+"New features" = "Nouvelles fonctionnalités";
+"Fixes" = "Corrections";
+"Known issues" = "Problèmes connus";
+"Releases" = "Versions";
+"new" = "nouveaux";
+"fixes" = "corrections";
+"No changes in this section yet." = "Aucune modification dans cette section pour le moment.";

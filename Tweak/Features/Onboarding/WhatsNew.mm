@@ -1,6 +1,7 @@
 #import "../../YTKACE.h"
 #import "../../Runtime/Localization.h"
 #import "../../Runtime/Preferences.h"
+#import "../../UI/Assets.h"
 #import "../../UI/Notice.h"
 #import "../Downloads/DownloadLog.h"
 
@@ -14,65 +15,1023 @@ static NSString * const YTKACEWhatsNewEnabledKey = @"YTKACE.Preference.App.Whats
 static NSString * const YTKACEWhatsNewBuildKey = @"YTKACE.State.WhatsNewBuild";
 static NSString * const YTKACEWhatsNewReleasesURL =
     @"https://api.github.com/repos/PONCE54958/ytkace/releases?per_page=10";
-static const CGFloat YTKACEWhatsNewMaxLines = 9.0;
+static NSString * const YTKACEWhatsNewReleasesPage =
+    @"https://github.com/PONCE54958/ytkace/releases";
+static const NSInteger YTKACEWhatsNewPanelTag = 0x594B574E;
 
 static BOOL YTKACEWhatsNewRunning;
 
-static NSString *YTKACEWhatsNewFallback(void) {
-    return YTKACELocalized(@"Improvements and fixes. Thanks for updating.");
+#pragma mark - Model
+
+@interface YTKACEWNCategory : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, strong) NSMutableArray<NSString *> *details;
+@property (nonatomic, strong) UIColor *tint;
+@property (nonatomic, copy) NSString *symbol;
+@end
+
+@implementation YTKACEWNCategory
+- (instancetype)init {
+    self = [super init];
+    if (self != nil) _details = [NSMutableArray array];
+    return self;
+}
+@end
+
+@interface YTKACEWNSection : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, strong) NSMutableArray<YTKACEWNCategory *> *categories;
+- (NSUInteger)itemCount;
+@end
+
+@implementation YTKACEWNSection
+- (instancetype)init {
+    self = [super init];
+    if (self != nil) _categories = [NSMutableArray array];
+    return self;
+}
+- (NSUInteger)itemCount {
+    NSUInteger count = 0;
+    for (YTKACEWNCategory *category in self.categories) count += category.details.count;
+    return count;
+}
+@end
+
+@interface YTKACEWNRelease : NSObject
+@property (nonatomic, copy) NSString *version;
+@property (nonatomic, strong) NSDate *date;
+@property (nonatomic, copy) NSArray<YTKACEWNSection *> *sections;
+@end
+
+@implementation YTKACEWNRelease
+@end
+
+#pragma mark - Parsing
+
+static UIColor *YTKACEWNColor(CGFloat red, CGFloat green, CGFloat blue) {
+    return [UIColor colorWithRed:red green:green blue:blue alpha:1.0];
 }
 
-static NSString *YTKACEWhatsNewFormat(NSString *body) {
-    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+static NSArray<YTKACEWNSection *> *YTKACEWNEmptySections(void) {
+    NSArray<NSString *> *titles = @[
+        YTKACELocalized(@"New features"),
+        YTKACELocalized(@"Fixes"),
+        YTKACELocalized(@"Known issues"),
+    ];
+    NSMutableArray<YTKACEWNSection *> *sections = [NSMutableArray array];
+    for (NSString *title in titles) {
+        YTKACEWNSection *section = [YTKACEWNSection new];
+        section.title = title;
+        [sections addObject:section];
+    }
+    return sections;
+}
+
+static NSString *YTKACEWNNormalized(NSString *text) {
+    NSString *folded = [text stringByFoldingWithOptions:NSDiacriticInsensitiveSearch
+                                                  locale:NSLocale.currentLocale];
+    return folded.lowercaseString;
+}
+
+static NSInteger YTKACEWNSectionIndexForHeading(NSString *line) {
+    NSString *normalized = YTKACEWNNormalized(line);
+    if ([normalized containsString:@"problem"] || [normalized containsString:@"issue"] ||
+        [normalized containsString:@"conocid"] || [normalized containsString:@"limitacion"]) {
+        return 2;
+    }
+    if ([normalized containsString:@"correcc"] || [normalized containsString:@"arregl"] ||
+        [normalized containsString:@"fix"] || [normalized containsString:@"solucion"]) {
+        return 1;
+    }
+    return 0;
+}
+
+static BOOL YTKACEWNMetaLine(NSString *text) {
+    NSString *normalized = YTKACEWNNormalized(text);
+    NSArray<NSString *> *prefixes = @[
+        @"tweak:", @"base de youtube:", @"youtube base:", @"commit:",
+        @"descarga estable", @"stable download", @"build ", @"http",
+        @"update sidestore source", @"merge ",
+    ];
+    for (NSString *prefix in prefixes) {
+        if ([normalized hasPrefix:prefix]) return YES;
+    }
+    return NO;
+}
+
+static void YTKACEWNApplyStyle(YTKACEWNCategory *category, NSInteger sectionIndex) {
+    NSString *details = [category.details componentsJoinedByString:@" "];
+    NSString *haystack = YTKACEWNNormalized([NSString stringWithFormat:@"%@ %@",
+                                              category.title ?: @"", details]);
+    if (sectionIndex == 2 || [haystack containsString:@"problema"] ||
+        [haystack containsString:@"known issue"] || [haystack containsString:@"error conocido"]) {
+        category.symbol = @"exclamationmark.triangle.fill";
+        category.tint = YTKACEWNColor(1.00, 0.62, 0.04);
+    } else if (sectionIndex == 1 || [haystack containsString:@"correcc"] ||
+               [haystack containsString:@"arregl"] || [haystack containsString:@"fix"] ||
+               [haystack containsString:@"solucion"]) {
+        category.symbol = @"wrench.and.screwdriver.fill";
+        category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
+    } else if ([haystack containsString:@"interfaz"] || [haystack containsString:@"interface"] ||
+               [haystack containsString:@"glass"] || [haystack containsString:@"vidrio"] ||
+               [haystack containsString:@"tema"] || [haystack containsString:@"theme"] ||
+               [haystack containsString:@"ajuste"] || [haystack containsString:@"design"] ||
+               [haystack containsString:@"diseño"]) {
+        category.symbol = @"paintbrush.fill";
+        category.tint = YTKACEWNColor(0.20, 0.68, 0.94);
+    } else if ([haystack containsString:@"reproductor"] || [haystack containsString:@"player"] ||
+               [haystack containsString:@"playback"] || [haystack containsString:@"video"]) {
+        category.symbol = @"play.rectangle.fill";
+        category.tint = YTKACEWNColor(0.98, 0.27, 0.25);
+    } else if ([haystack containsString:@"shorts"]) {
+        category.symbol = @"play.rectangle.fill";
+        category.tint = YTKACEWNColor(1.00, 0.22, 0.37);
+    } else if ([haystack containsString:@"save"] || [haystack containsString:@"guardar"] ||
+               [haystack containsString:@"descarga"] || [haystack containsString:@"download"]) {
+        category.symbol = @"arrow.down.circle.fill";
+        category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
+    } else if ([haystack containsString:@"duo"] || [haystack containsString:@"ipad"] ||
+               [haystack containsString:@"barra"] || [haystack containsString:@"tab"] ||
+               [haystack containsString:@"pestaña"]) {
+        category.symbol = @"square.grid.2x2.fill";
+        category.tint = YTKACEWNColor(0.20, 0.68, 0.94);
+    } else if ([haystack containsString:@"loop"] || [haystack containsString:@"repeat"] ||
+               [haystack containsString:@"repetición"]) {
+        category.symbol = @"repeat";
+        category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
+    } else if ([haystack containsString:@"subtítulo"] || [haystack containsString:@"caption"] ||
+               [haystack containsString:@"pip"]) {
+        category.symbol = @"captions.bubble.fill";
+        category.tint = YTKACEWNColor(0.35, 0.82, 1.00);
+    } else if ([haystack containsString:@"rtl"] || [haystack containsString:@"idioma"] ||
+               [haystack containsString:@"language"]) {
+        category.symbol = @"globe";
+        category.tint = YTKACEWNColor(0.35, 0.82, 1.00);
+    } else if ([haystack containsString:@"sync"] || [haystack containsString:@"upstream"] ||
+               [haystack containsString:@"actualiz"] || [haystack containsString:@"update"] ||
+               [haystack containsString:@"check"]) {
+        category.symbol = @"arrow.triangle.2.circlepath";
+        category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
+    } else if (sectionIndex == 2) {
+        category.symbol = @"exclamationmark.triangle.fill";
+        category.tint = YTKACEWNColor(1.00, 0.62, 0.04);
+    } else if (sectionIndex == 1) {
+        category.symbol = @"wrench.and.screwdriver.fill";
+        category.tint = YTKACEWNColor(0.19, 0.82, 0.35);
+    } else {
+        category.symbol = @"sparkles";
+        category.tint = YTKACEWNColor(0.65, 0.52, 1.00);
+    }
+}
+
+static NSString *YTKACEWNCleanDetail(NSString *text) {
+    NSString *clean = [text stringByReplacingOccurrencesOfString:@"**" withString:@""];
+    clean = [clean stringByReplacingOccurrencesOfString:@"`" withString:@""];
+    return [clean stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+}
+
+static YTKACEWNRelease *YTKACEWNParseRelease(NSDictionary *dictionary) {
+    YTKACEWNRelease *release = [YTKACEWNRelease new];
+    release.version = YTKACEVersion.length != 0 ? YTKACEVersion : @"";
+    id published = dictionary[@"published_at"];
+    NSDate *date = nil;
+    if ([published isKindOfClass:NSString.class] && [(NSString *)published length] != 0) {
+        static NSISO8601DateFormatter *formatter;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            formatter = [NSISO8601DateFormatter new];
+            formatter.formatOptions = NSISO8601DateFormatWithInternetDateTime;
+        });
+        date = [formatter dateFromString:(NSString *)published];
+    }
+    release.date = date ?: NSDate.date;
+
+    NSMutableArray<YTKACEWNSection *> *sections = [NSMutableArray arrayWithArray:YTKACEWNEmptySections()];
+    id bodyValue = dictionary[@"body"];
+    NSString *body = [bodyValue isKindOfClass:NSString.class] ? (NSString *)bodyValue : @"";
+    NSInteger currentSection = 0;
     for (NSString *raw in [body componentsSeparatedByCharactersInSet:
-                               NSCharacterSet.newlineCharacterSet]) {
+                           NSCharacterSet.newlineCharacterSet]) {
         NSString *line = [raw stringByTrimmingCharactersInSet:
                           NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (line.length == 0) continue;
-        if ([line hasPrefix:@"Build "] || [line hasPrefix:@"Commit:"] ||
-            [line hasPrefix:@"Stable download"] || [line hasPrefix:@"Tweak:"] ||
-            [line hasPrefix:@"YouTube base:"] || [line hasPrefix:@"Update SideStore source"] ||
-            [line hasPrefix:@"Merge branch"] || [line hasPrefix:@"Merge pull request"]) continue;
-        if ([line hasPrefix:@"## "]) line = [line substringFromIndex:3];
-        if ([line hasPrefix:@"- "] || [line hasPrefix:@"* "]) {
-            line = [@"\u2022 " stringByAppendingString:[line substringFromIndex:2]];
+        if ([line hasPrefix:@"#"]) {
+            currentSection = YTKACEWNSectionIndexForHeading(line);
+            continue;
         }
-        // The notes come as Markdown; the panel shows plain text.
-        line = [line stringByReplacingOccurrencesOfString:@"**" withString:@""];
-        line = [line stringByReplacingOccurrencesOfString:@"`" withString:@""];
-        if ([line hasPrefix:@"\u2022 "] || [line hasPrefix:@"##"] || [line hasPrefix:@"# "]) {
-            [lines addObject:line];
+        if (![line hasPrefix:@"- "] && ![line hasPrefix:@"* "]) continue;
+        NSString *content = [[line substringFromIndex:2] stringByTrimmingCharactersInSet:
+                             NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (YTKACEWNMetaLine(content)) continue;
+
+        NSString *categoryTitle = nil;
+        NSString *detail = content;
+        if ([content hasPrefix:@"**"]) {
+            NSRange end = [content rangeOfString:@"**" options:0
+                                           range:NSMakeRange(2, content.length - 2)];
+            if (end.location != NSNotFound) {
+                categoryTitle = [[content substringWithRange:NSMakeRange(2, end.location - 2)]
+                    stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                detail = [content substringFromIndex:NSMaxRange(end)];
+                detail = [detail stringByTrimmingCharactersInSet:
+                          NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                while (detail.length > 0 &&
+                       ([detail hasPrefix:@":"] || [detail hasPrefix:@"—"] ||
+                        [detail hasPrefix:@"–"] || [detail hasPrefix:@"-"])) {
+                    detail = [[detail substringFromIndex:1] stringByTrimmingCharactersInSet:
+                              NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                }
+            }
+        }
+        detail = YTKACEWNCleanDetail(detail);
+        if (detail.length == 0) continue;
+        if (categoryTitle.length == 0) {
+            categoryTitle = sections[(NSUInteger)currentSection].title;
+        }
+        YTKACEWNSection *section = sections[(NSUInteger)currentSection];
+        YTKACEWNCategory *category = nil;
+        for (YTKACEWNCategory *existing in section.categories) {
+            if ([existing.title isEqualToString:categoryTitle]) {
+                category = existing;
+                break;
+            }
+        }
+        if (category == nil) {
+            category = [YTKACEWNCategory new];
+            category.title = categoryTitle;
+            [section.categories addObject:category];
+        }
+        [category.details addObject:detail];
+    }
+
+    NSUInteger total = 0;
+    for (YTKACEWNSection *section in sections) {
+        for (YTKACEWNCategory *category in section.categories) {
+            YTKACEWNApplyStyle(category, (NSInteger)[sections indexOfObject:section]);
+            total += category.details.count;
         }
     }
-    if (lines.count == 0) return YTKACEWhatsNewFallback();
-    if (lines.count > YTKACEWhatsNewMaxLines) {
-        lines = [[lines subarrayWithRange:NSMakeRange(0, (NSUInteger)YTKACEWhatsNewMaxLines)] mutableCopy];
+    if (total == 0) {
+        YTKACEWNCategory *fallback = [YTKACEWNCategory new];
+        fallback.title = @"YTKACE";
+        [fallback.details addObject:YTKACELocalized(@"Improvements and fixes. Thanks for updating.")];
+        YTKACEWNApplyStyle(fallback, 0);
+        [sections[0].categories addObject:fallback];
     }
-    return [lines componentsJoinedByString:@"\n"];
+    release.sections = sections;
+    return release;
 }
 
-static void YTKACEWhatsNewPresent(NSString *notes, NSInteger attempt) {
-    NSString *title = YTKACELocalized(@"What's New");
-    NSString *message = notes.length != 0 ? notes : YTKACEWhatsNewFallback();
-    // Our own glass panel inside the app window: YouTube's alert window has no
-    // backdrop for the glass to blur, so its notes looked like plain text over
-    // the video. The alert below stays as a fallback.
-    if (YTKACEShowGlassPanel(title, message, YTKACELocalized(@"Continue"), ^{})) {
-        [NSUserDefaults.standardUserDefaults setObject:YTKACEBuild
-                                                forKey:YTKACEWhatsNewBuildKey];
-        YTKACEDebugLog(@"whatsnew", @"showed glass notes for %@", YTKACEBuild);
-        return;
+static YTKACEWNRelease *YTKACEWNFallbackRelease(void) {
+    return YTKACEWNParseRelease(@{});
+}
+
+#pragma mark - Small views
+
+static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
+    child.translatesAutoresizingMaskIntoConstraints = NO;
+    [parent addSubview:child];
+    [NSLayoutConstraint activateConstraints:@[
+        [child.topAnchor constraintEqualToAnchor:parent.topAnchor],
+        [child.bottomAnchor constraintEqualToAnchor:parent.bottomAnchor],
+        [child.leadingAnchor constraintEqualToAnchor:parent.leadingAnchor],
+        [child.trailingAnchor constraintEqualToAnchor:parent.trailingAnchor],
+    ]];
+}
+
+@interface YTKACEWNLogoView : UIView
+@end
+
+@implementation YTKACEWNLogoView
++ (Class)layerClass {
+    return CAGradientLayer.class;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self != nil) {
+        self.layer.cornerRadius = 18.0;
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+        self.layer.masksToBounds = YES;
+        self.layer.borderWidth = 1.0;
+        self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+        CAGradientLayer *gradient = (CAGradientLayer *)self.layer;
+        gradient.colors = @[
+            (id)[UIColor colorWithWhite:0.27 alpha:1.0].CGColor,
+            (id)[UIColor colorWithWhite:0.10 alpha:1.0].CGColor,
+        ];
+        gradient.startPoint = CGPointMake(0.5, 0.0);
+        gradient.endPoint = CGPointMake(0.5, 1.0);
+        UILabel *letter = [UILabel new];
+        letter.translatesAutoresizingMaskIntoConstraints = NO;
+        letter.text = @"Y";
+        letter.textAlignment = NSTextAlignmentCenter;
+        letter.textColor = UIColor.whiteColor;
+        letter.font = [UIFont systemFontOfSize:46.0 weight:UIFontWeightHeavy];
+        letter.layer.shadowColor = YTKACEAccentColor().CGColor;
+        letter.layer.shadowRadius = 9.0;
+        letter.layer.shadowOpacity = 0.85;
+        letter.layer.shadowOffset = CGSizeZero;
+        [self addSubview:letter];
+        [NSLayoutConstraint activateConstraints:@[
+            [letter.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [letter.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:-1.0],
+        ]];
     }
-    if (YTKACEShowYouTubeConfirmation(title, message, YTKACELocalized(@"Continue"), ^{})) {
-        [NSUserDefaults.standardUserDefaults setObject:YTKACEBuild
-                                                forKey:YTKACEWhatsNewBuildKey];
-        YTKACEDebugLog(@"whatsnew", @"showed notes for %@", YTKACEBuild);
-        return;
+    return self;
+}
+@end
+
+@interface YTKACEWNFadeView : UIView
+@end
+
+@implementation YTKACEWNFadeView
++ (Class)layerClass {
+    return CAGradientLayer.class;
+}
+@end
+
+@interface YTKACEWNIconTile : UIView
+- (instancetype)initWithSymbol:(NSString *)symbol tint:(UIColor *)tint;
+@end
+
+@implementation YTKACEWNIconTile
+- (instancetype)initWithSymbol:(NSString *)symbol tint:(UIColor *)tint {
+    self = [super initWithFrame:CGRectZero];
+    if (self != nil) {
+        self.backgroundColor = tint;
+        self.layer.cornerRadius = 10.0;
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+        UIImageView *icon = [UIImageView new];
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.tintColor = UIColor.whiteColor;
+        UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration
+            configurationWithPointSize:17.0 weight:UIImageSymbolWeightSemibold];
+        icon.image = [[UIImage systemImageNamed:symbol] imageWithConfiguration:configuration];
+        [self addSubview:icon];
+        [NSLayoutConstraint activateConstraints:@[
+            [icon.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [icon.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        ]];
     }
+    return self;
+}
+@end
+
+@interface YTKACEWNCardView : UIView
+- (instancetype)initWithCategory:(YTKACEWNCategory *)category;
+@end
+
+@implementation YTKACEWNCardView
+- (instancetype)initWithCategory:(YTKACEWNCategory *)category {
+    self = [super initWithFrame:CGRectZero];
+    if (self != nil) {
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        self.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.07];
+        self.layer.cornerRadius = 20.0;
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+
+        YTKACEWNIconTile *tile = [[YTKACEWNIconTile alloc] initWithSymbol:category.symbol
+                                                                      tint:category.tint];
+        tile.translatesAutoresizingMaskIntoConstraints = NO;
+        [NSLayoutConstraint activateConstraints:@[
+            [tile.widthAnchor constraintEqualToConstant:38.0],
+            [tile.heightAnchor constraintEqualToConstant:38.0],
+        ]];
+
+        UILabel *title = [UILabel new];
+        title.text = category.title;
+        title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
+        title.textColor = UIColor.whiteColor;
+        title.numberOfLines = 2;
+        [title setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
+                                               forAxis:UILayoutConstraintAxisHorizontal];
+
+        UILabel *count = [UILabel new];
+        count.text = [NSString stringWithFormat:@"%lu", (unsigned long)category.details.count];
+        count.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+        count.textColor = [UIColor colorWithWhite:1.0 alpha:0.35];
+        [count setContentCompressionResistancePriority:UILayoutPriorityRequired
+                                               forAxis:UILayoutConstraintAxisHorizontal];
+
+        UIView *spacer = [UIView new];
+        [spacer setContentHuggingPriority:1.0 forAxis:UILayoutConstraintAxisHorizontal];
+        UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[tile, title, spacer, count]];
+        header.axis = UILayoutConstraintAxisHorizontal;
+        header.alignment = UIStackViewAlignmentCenter;
+        header.spacing = 12.0;
+
+        UIStackView *body = [UIStackView new];
+        body.axis = UILayoutConstraintAxisVertical;
+        body.spacing = 0.0;
+        CGFloat hairline = 1.0 / MAX(1.0, UIScreen.mainScreen.scale);
+        [category.details enumerateObjectsUsingBlock:^(NSString *detail, NSUInteger index, BOOL *stop) {
+            (void)stop;
+            if (index > 0) {
+                UIView *separator = [UIView new];
+                separator.translatesAutoresizingMaskIntoConstraints = NO;
+                separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.07];
+                [separator.heightAnchor constraintEqualToConstant:hairline].active = YES;
+                [body addArrangedSubview:separator];
+            }
+            UIView *row = [UIView new];
+            row.translatesAutoresizingMaskIntoConstraints = NO;
+            UIView *dot = [UIView new];
+            dot.translatesAutoresizingMaskIntoConstraints = NO;
+            dot.backgroundColor = category.tint;
+            dot.layer.cornerRadius = 3.5;
+            UILabel *label = [UILabel new];
+            label.translatesAutoresizingMaskIntoConstraints = NO;
+            label.numberOfLines = 0;
+            NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+            paragraph.lineSpacing = 3.0;
+            label.attributedText = [[NSAttributedString alloc] initWithString:detail attributes:@{
+                NSFontAttributeName: [UIFont systemFontOfSize:15.5 weight:UIFontWeightRegular],
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.78],
+                NSParagraphStyleAttributeName: paragraph,
+            }];
+            [row addSubview:dot];
+            [row addSubview:label];
+            [NSLayoutConstraint activateConstraints:@[
+                [label.topAnchor constraintEqualToAnchor:row.topAnchor constant:10.0],
+                [label.bottomAnchor constraintEqualToAnchor:row.bottomAnchor constant:-10.0],
+                [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:18.0],
+                [label.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
+                [dot.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:1.0],
+                [dot.topAnchor constraintEqualToAnchor:label.topAnchor constant:7.0],
+                [dot.widthAnchor constraintEqualToConstant:7.0],
+                [dot.heightAnchor constraintEqualToConstant:7.0],
+            ]];
+            [body addArrangedSubview:row];
+        }];
+
+        UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[header, body]];
+        content.translatesAutoresizingMaskIntoConstraints = NO;
+        content.axis = UILayoutConstraintAxisVertical;
+        content.spacing = 12.0;
+        [self addSubview:content];
+        [NSLayoutConstraint activateConstraints:@[
+            [content.topAnchor constraintEqualToAnchor:self.topAnchor constant:15.0],
+            [content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-15.0],
+            [content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:16.0],
+            [content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-16.0],
+        ]];
+    }
+    return self;
+}
+@end
+
+#pragma mark - Panel
+
+@interface YTKACEWNPanel : UIView
+@property (nonatomic, strong) YTKACEWNRelease *release;
+@property (nonatomic, strong) UIView *sheet;
+@property (nonatomic, strong) UIView *logoWrap;
+@property (nonatomic, strong) UIStackView *headerStack;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *subtitleLabel;
+@property (nonatomic, strong) UIView *pillsWrap;
+@property (nonatomic, strong) UIView *tabsView;
+@property (nonatomic, strong) UIScrollView *scroll;
+@property (nonatomic, strong) UIStackView *cardsStack;
+@property (nonatomic, strong) NSArray<UIButton *> *tabButtons;
+@property (nonatomic, assign) NSUInteger selectedSection;
+@property (nonatomic, assign) BOOL compactLayout;
+@property (nonatomic, assign) BOOL dismissing;
+
+- (instancetype)initWithFrame:(CGRect)frame release:(YTKACEWNRelease *)release;
+- (UIView *)pillWithSymbol:(NSString *)symbol title:(NSString *)title color:(UIColor *)color;
+- (void)animateIn;
+- (void)selectSection:(NSUInteger)index;
+- (void)reloadCards;
+- (UIView *)emptyCardForSection:(YTKACEWNSection *)section;
+- (void)dismissWithCompletion:(void (^ _Nullable)(void))completion;
+- (void)handlePan:(UIPanGestureRecognizer *)pan;
+@end
+
+@implementation YTKACEWNPanel
+
+- (instancetype)initWithFrame:(CGRect)frame release:(YTKACEWNRelease *)release {
+    self = [super initWithFrame:frame];
+    if (self == nil) return nil;
+    _release = release;
+    _selectedSection = 0;
+    self.tag = YTKACEWhatsNewPanelTag;
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+
+    UIView *sheet = [UIView new];
+    sheet.translatesAutoresizingMaskIntoConstraints = NO;
+    sheet.layer.cornerRadius = 34.0;
+    sheet.layer.cornerCurve = kCACornerCurveContinuous;
+    sheet.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
+        kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+    sheet.clipsToBounds = YES;
+    sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self addSubview:sheet];
+    _sheet = sheet;
+    NSLayoutConstraint *fullWidth = [sheet.widthAnchor constraintEqualToAnchor:self.widthAnchor];
+    fullWidth.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [sheet.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+        [sheet.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        fullWidth,
+        [sheet.widthAnchor constraintLessThanOrEqualToConstant:560.0],
+        [sheet.topAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.topAnchor constant:8.0],
+    ]];
+
+    BOOL hasGlass = YTKACEApplyGlassBackground(sheet, YES);
+    if (hasGlass) {
+        UIView *scrim = [UIView new];
+        scrim.tag = YTKACEContrastScrimTag;
+        scrim.userInteractionEnabled = NO;
+        scrim.backgroundColor = [UIColor colorWithWhite:0.045 alpha:0.82];
+        YTKACEWNPinEdges(scrim, sheet);
+    } else {
+        sheet.backgroundColor = [UIColor colorWithWhite:0.065 alpha:1.0];
+    }
+
+    UIView *dragArea = [UIView new];
+    dragArea.translatesAutoresizingMaskIntoConstraints = NO;
+    [sheet addSubview:dragArea];
+    UIView *grabber = [UIView new];
+    grabber.translatesAutoresizingMaskIntoConstraints = NO;
+    grabber.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.35];
+    grabber.layer.cornerRadius = 2.5;
+    [dragArea addSubview:grabber];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
+                                                                          action:@selector(handlePan:)];
+    [dragArea addGestureRecognizer:pan];
+    [NSLayoutConstraint activateConstraints:@[
+        [dragArea.topAnchor constraintEqualToAnchor:sheet.topAnchor],
+        [dragArea.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
+        [dragArea.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
+        [dragArea.heightAnchor constraintEqualToConstant:30.0],
+        [grabber.topAnchor constraintEqualToAnchor:dragArea.topAnchor constant:10.0],
+        [grabber.centerXAnchor constraintEqualToAnchor:dragArea.centerXAnchor],
+        [grabber.widthAnchor constraintEqualToConstant:38.0],
+        [grabber.heightAnchor constraintEqualToConstant:5.0],
+    ]];
+
+    // Header: app mark, title, version/date, counters, tabs.
+    YTKACEWNLogoView *logo = [[YTKACEWNLogoView alloc] initWithFrame:CGRectZero];
+    logo.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *logoWrap = [UIView new];
+    logoWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    [logoWrap addSubview:logo];
+    [NSLayoutConstraint activateConstraints:@[
+        [logo.topAnchor constraintEqualToAnchor:logoWrap.topAnchor],
+        [logo.bottomAnchor constraintEqualToAnchor:logoWrap.bottomAnchor],
+        [logo.centerXAnchor constraintEqualToAnchor:logoWrap.centerXAnchor],
+        [logo.widthAnchor constraintEqualToConstant:74.0],
+        [logo.heightAnchor constraintEqualToConstant:74.0],
+    ]];
+    _logoWrap = logoWrap;
+
+    UILabel *title = [UILabel new];
+    title.text = YTKACELocalized(@"What's new in YTKACE");
+    title.font = [UIFont systemFontOfSize:29.0 weight:UIFontWeightHeavy];
+    title.textColor = UIColor.whiteColor;
+    title.textAlignment = NSTextAlignmentCenter;
+    title.adjustsFontSizeToFitWidth = YES;
+    title.minimumScaleFactor = 0.7;
+    title.numberOfLines = 1;
+    _titleLabel = title;
+
+    UILabel *subtitle = [UILabel new];
+    NSDateFormatter *dateFormatter = [NSDateFormatter new];
+    dateFormatter.dateStyle = NSDateFormatterMediumStyle;
+    dateFormatter.timeStyle = NSDateFormatterNoStyle;
+    NSString *dateText = release.date != nil ? [dateFormatter stringFromDate:release.date] : @"";
+    subtitle.text = dateText.length != 0
+        ? [NSString stringWithFormat:@"v%@ · %@", release.version, dateText]
+        : [NSString stringWithFormat:@"v%@", release.version];
+    subtitle.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+    subtitle.textColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    subtitle.textAlignment = NSTextAlignmentCenter;
+    subtitle.numberOfLines = 1;
+    _subtitleLabel = subtitle;
+
+    NSArray<YTKACEWNSection *> *sections = release.sections;
+    NSUInteger newCount = sections.count > 0 ? [sections[0] itemCount] : 0;
+    NSUInteger fixCount = sections.count > 1 ? [sections[1] itemCount] : 0;
+    UIView *pillsWrap = [UIView new];
+    pillsWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    UIColor *purple = YTKACEWNColor(0.65, 0.52, 1.00);
+    UIColor *green = YTKACEWNColor(0.19, 0.82, 0.35);
+    UIStackView *pills = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self pillWithSymbol:@"sparkles"
+                       title:[NSString stringWithFormat:@"%lu %@", (unsigned long)newCount,
+                              YTKACELocalized(@"new")]
+                       color:purple],
+        [self pillWithSymbol:@"wrench.and.screwdriver.fill"
+                       title:[NSString stringWithFormat:@"%lu %@", (unsigned long)fixCount,
+                              YTKACELocalized(@"fixes")]
+                       color:green],
+    ]];
+    pills.translatesAutoresizingMaskIntoConstraints = NO;
+    pills.axis = UILayoutConstraintAxisHorizontal;
+    pills.alignment = UIStackViewAlignmentCenter;
+    pills.spacing = 10.0;
+    [pillsWrap addSubview:pills];
+    [NSLayoutConstraint activateConstraints:@[
+        [pills.topAnchor constraintEqualToAnchor:pillsWrap.topAnchor],
+        [pills.bottomAnchor constraintEqualToAnchor:pillsWrap.bottomAnchor],
+        [pills.centerXAnchor constraintEqualToAnchor:pillsWrap.centerXAnchor],
+        [pills.leadingAnchor constraintGreaterThanOrEqualToAnchor:pillsWrap.leadingAnchor],
+        [pills.trailingAnchor constraintLessThanOrEqualToAnchor:pillsWrap.trailingAnchor],
+    ]];
+    _pillsWrap = pillsWrap;
+
+    UIView *tabsView = [UIView new];
+    tabsView.translatesAutoresizingMaskIntoConstraints = NO;
+    tabsView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
+    tabsView.layer.cornerRadius = 15.0;
+    tabsView.layer.cornerCurve = kCACornerCurveContinuous;
+    NSMutableArray<UIButton *> *tabButtons = [NSMutableArray array];
+    NSMutableArray<UIView *> *tabItems = [NSMutableArray array];
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+        button.tag = (NSInteger)i;
+        [button setTitle:sections[i].title forState:UIControlStateNormal];
+        button.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        button.titleLabel.adjustsFontSizeToFitWidth = YES;
+        button.titleLabel.minimumScaleFactor = 0.65;
+        button.layer.cornerRadius = 12.0;
+        button.layer.cornerCurve = kCACornerCurveContinuous;
+        __weak YTKACEWNPanel *weakSelf = self;
+        [button addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+            YTKACEWNPanel *strongSelf = weakSelf;
+            if (strongSelf != nil) [strongSelf selectSection:i];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [tabButtons addObject:button];
+        [tabItems addObject:button];
+    }
+    UIStackView *tabs = [[UIStackView alloc] initWithArrangedSubviews:tabItems];
+    tabs.translatesAutoresizingMaskIntoConstraints = NO;
+    tabs.axis = UILayoutConstraintAxisHorizontal;
+    tabs.distribution = UIStackViewDistributionFillEqually;
+    tabs.spacing = 0.0;
+    [tabsView addSubview:tabs];
+    [NSLayoutConstraint activateConstraints:@[
+        [tabsView.heightAnchor constraintEqualToConstant:46.0],
+        [tabs.topAnchor constraintEqualToAnchor:tabsView.topAnchor constant:3.0],
+        [tabs.bottomAnchor constraintEqualToAnchor:tabsView.bottomAnchor constant:-3.0],
+        [tabs.leadingAnchor constraintEqualToAnchor:tabsView.leadingAnchor constant:3.0],
+        [tabs.trailingAnchor constraintEqualToAnchor:tabsView.trailingAnchor constant:-3.0],
+    ]];
+    _tabsView = tabsView;
+    _tabButtons = tabButtons;
+
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[
+        logoWrap, title, subtitle, pillsWrap, tabsView,
+    ]];
+    header.translatesAutoresizingMaskIntoConstraints = NO;
+    header.axis = UILayoutConstraintAxisVertical;
+    header.alignment = UIStackViewAlignmentFill;
+    header.spacing = 0.0;
+    [header setCustomSpacing:14.0 afterView:logoWrap];
+    [header setCustomSpacing:6.0 afterView:title];
+    [header setCustomSpacing:16.0 afterView:subtitle];
+    [header setCustomSpacing:20.0 afterView:pillsWrap];
+    [sheet addSubview:header];
+    _headerStack = header;
+    [NSLayoutConstraint activateConstraints:@[
+        [header.topAnchor constraintEqualToAnchor:dragArea.bottomAnchor constant:4.0],
+        [header.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor constant:20.0],
+        [header.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor constant:-20.0],
+    ]];
+
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.showsVerticalScrollIndicator = NO;
+    scroll.alwaysBounceVertical = YES;
+    scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [sheet addSubview:scroll];
+    _scroll = scroll;
+    UIStackView *cards = [UIStackView new];
+    cards.translatesAutoresizingMaskIntoConstraints = NO;
+    cards.axis = UILayoutConstraintAxisVertical;
+    cards.spacing = 12.0;
+    [scroll addSubview:cards];
+    _cardsStack = cards;
+    NSLayoutConstraint *cardStackWidth = [cards.widthAnchor
+        constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-32.0];
+    cardStackWidth.priority = 999.0;
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:8.0],
+        [scroll.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
+        [cards.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:4.0],
+        [cards.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24.0],
+        [cards.centerXAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.centerXAnchor],
+        [cards.leadingAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:16.0],
+        [cards.trailingAnchor constraintLessThanOrEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-16.0],
+        cardStackWidth,
+        [cards.widthAnchor constraintLessThanOrEqualToConstant:520.0],
+    ]];
+
+    // Fixed footer with the main button and the Releases link.
+    UIView *footer = [UIView new];
+    footer.translatesAutoresizingMaskIntoConstraints = NO;
+    footer.backgroundColor = UIColor.clearColor;
+    [sheet addSubview:footer];
+    YTKACEWNFadeView *fade = [YTKACEWNFadeView new];
+    fade.userInteractionEnabled = NO;
+    fade.translatesAutoresizingMaskIntoConstraints = NO;
+    CAGradientLayer *fadeLayer = (CAGradientLayer *)fade.layer;
+    fadeLayer.colors = @[
+        (id)[UIColor colorWithWhite:0.065 alpha:0.0].CGColor,
+        (id)[UIColor colorWithWhite:0.065 alpha:0.94].CGColor,
+        (id)[UIColor colorWithWhite:0.065 alpha:0.99].CGColor,
+    ];
+    fadeLayer.locations = @[@0.0, @0.45, @1.0];
+    fadeLayer.startPoint = CGPointMake(0.5, 0.0);
+    fadeLayer.endPoint = CGPointMake(0.5, 1.0);
+    [footer addSubview:fade];
+    fade.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [fade.topAnchor constraintEqualToAnchor:footer.topAnchor],
+        [fade.bottomAnchor constraintEqualToAnchor:footer.bottomAnchor],
+        [fade.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor],
+        [fade.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor],
+    ]];
+
+    UIButton *continueButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    continueButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [continueButton setTitle:YTKACELocalized(@"Continue") forState:UIControlStateNormal];
+    [continueButton setTitleColor:UIColor.blackColor forState:UIControlStateNormal];
+    continueButton.titleLabel.font = [UIFont systemFontOfSize:17.5 weight:UIFontWeightBold];
+    continueButton.backgroundColor = UIColor.whiteColor;
+    continueButton.layer.cornerRadius = 27.0;
+    continueButton.layer.cornerCurve = kCACornerCurveContinuous;
+    __weak YTKACEWNPanel *weakPanel = self;
+    [continueButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+        [weakPanel dismissWithCompletion:nil];
+    }] forControlEvents:UIControlEventTouchUpInside];
+
+    UIButton *releasesButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    releasesButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImageSymbolConfiguration *releasesConfig = [UIImageSymbolConfiguration
+        configurationWithPointSize:14.0 weight:UIImageSymbolWeightSemibold];
+    [releasesButton setImage:[[UIImage systemImageNamed:@"clock.arrow.circlepath"]
+        imageWithConfiguration:releasesConfig] forState:UIControlStateNormal];
+    [releasesButton setTitle:[@"  " stringByAppendingString:YTKACELocalized(@"Releases")]
+                    forState:UIControlStateNormal];
+    releasesButton.tintColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    releasesButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [releasesButton setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.55]
+                         forState:UIControlStateNormal];
+    [releasesButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+        YTKACEWNPanel *strongSelf = weakPanel;
+        if (strongSelf == nil) return;
+        NSURL *page = [NSURL URLWithString:YTKACEWhatsNewReleasesPage];
+        [strongSelf dismissWithCompletion:^{
+            if (page != nil) {
+                [UIApplication.sharedApplication openURL:page options:@{}
+                                       completionHandler:nil];
+            }
+        }];
+    }] forControlEvents:UIControlEventTouchUpInside];
+
+    [footer addSubview:continueButton];
+    [footer addSubview:releasesButton];
+    [NSLayoutConstraint activateConstraints:@[
+        [footer.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
+        [footer.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
+        [footer.bottomAnchor constraintEqualToAnchor:sheet.bottomAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:footer.topAnchor],
+        [continueButton.topAnchor constraintEqualToAnchor:footer.topAnchor constant:22.0],
+        [continueButton.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor constant:20.0],
+        [continueButton.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor constant:-20.0],
+        [continueButton.heightAnchor constraintEqualToConstant:54.0],
+        [releasesButton.topAnchor constraintEqualToAnchor:continueButton.bottomAnchor constant:5.0],
+        [releasesButton.centerXAnchor constraintEqualToAnchor:footer.centerXAnchor],
+        [releasesButton.heightAnchor constraintEqualToConstant:36.0],
+        [releasesButton.bottomAnchor constraintEqualToAnchor:sheet.safeAreaLayoutGuide.bottomAnchor constant:-4.0],
+    ]];
+
+    [self selectSection:0];
+    return self;
+}
+
+- (UIView *)pillWithSymbol:(NSString *)symbol title:(NSString *)title color:(UIColor *)color {
+    UIView *pill = [UIView new];
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+    pill.backgroundColor = [color colorWithAlphaComponent:0.16];
+    pill.layer.cornerRadius = 17.0;
+    pill.layer.cornerCurve = kCACornerCurveContinuous;
+    UIImageView *icon = [UIImageView new];
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    icon.tintColor = color;
+    UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration
+        configurationWithPointSize:13.0 weight:UIImageSymbolWeightSemibold];
+    icon.image = [[UIImage systemImageNamed:symbol] imageWithConfiguration:configuration];
+    UILabel *label = [UILabel new];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    label.text = title;
+    label.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    label.textColor = color;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, label]];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 6.0;
+    [pill addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [pill.heightAnchor constraintEqualToConstant:34.0],
+        [row.topAnchor constraintEqualToAnchor:pill.topAnchor constant:7.0],
+        [row.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-7.0],
+        [row.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:13.0],
+        [row.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-13.0],
+    ]];
+    return pill;
+}
+
+- (void)selectSection:(NSUInteger)index {
+    if (self.release.sections.count == 0) return;
+    if (index >= self.release.sections.count) index = 0;
+    self.selectedSection = index;
+    [self.tabButtons enumerateObjectsUsingBlock:^(UIButton *button, NSUInteger i, BOOL *stop) {
+        (void)stop;
+        BOOL selected = i == index;
+        button.selected = selected;
+        button.backgroundColor = selected ? [UIColor colorWithWhite:1.0 alpha:0.18] : UIColor.clearColor;
+        [button setTitleColor:selected ? UIColor.whiteColor
+                                     : [UIColor colorWithWhite:1.0 alpha:0.62]
+                         forState:UIControlStateNormal];
+    }];
+    [self reloadCards];
+    [self.scroll setContentOffset:CGPointMake(0.0, -self.scroll.adjustedContentInset.top) animated:NO];
+}
+
+- (UIView *)emptyCardForSection:(YTKACEWNSection *)section {
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.07];
+    card.layer.cornerRadius = 20.0;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    YTKACEWNIconTile *tile = [[YTKACEWNIconTile alloc] initWithSymbol:@"checkmark.circle.fill"
+                                                                 tint:YTKACEWNColor(0.19, 0.82, 0.35)];
+    tile.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [tile.widthAnchor constraintEqualToConstant:38.0],
+        [tile.heightAnchor constraintEqualToConstant:38.0],
+    ]];
+    UILabel *title = [UILabel new];
+    title.text = section.title;
+    title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
+    title.textColor = UIColor.whiteColor;
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[tile, title]];
+    header.axis = UILayoutConstraintAxisHorizontal;
+    header.alignment = UIStackViewAlignmentCenter;
+    header.spacing = 12.0;
+    UILabel *message = [UILabel new];
+    message.text = YTKACELocalized(@"No changes in this section yet.");
+    message.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightRegular];
+    message.textColor = [UIColor colorWithWhite:1.0 alpha:0.62];
+    message.numberOfLines = 0;
+    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[header, message]];
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    content.axis = UILayoutConstraintAxisVertical;
+    content.spacing = 12.0;
+    [card addSubview:content];
+    [NSLayoutConstraint activateConstraints:@[
+        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:15.0],
+        [content.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-15.0],
+        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
+        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
+    ]];
+    return card;
+}
+
+- (void)reloadCards {
+    for (UIView *view in self.cardsStack.arrangedSubviews) {
+        [self.cardsStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    if (self.release.sections.count == 0) return;
+    YTKACEWNSection *section = self.release.sections[self.selectedSection];
+    NSMutableArray<UIView *> *cards = [NSMutableArray array];
+    if (section.categories.count == 0) {
+        [cards addObject:[self emptyCardForSection:section]];
+    } else {
+        for (YTKACEWNCategory *category in section.categories) {
+            [cards addObject:[[YTKACEWNCardView alloc] initWithCategory:category]];
+        }
+    }
+    [UIView transitionWithView:self.cardsStack duration:0.16
+                       options:UIViewAnimationOptionTransitionCrossDissolve
+                    animations:^{
+        for (UIView *card in cards) [self.cardsStack addArrangedSubview:card];
+        [self.cardsStack layoutIfNeeded];
+    } completion:nil];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.headerStack == nil) return;
+    BOOL compact = CGRectGetHeight(self.bounds) < 560.0;
+    if (compact == self.compactLayout) return;
+    self.compactLayout = compact;
+    self.logoWrap.hidden = compact;
+    [self.headerStack setCustomSpacing:(compact ? 4.0 : 14.0) afterView:self.logoWrap];
+    [self.headerStack setCustomSpacing:(compact ? 4.0 : 6.0) afterView:self.titleLabel];
+    [self.headerStack setCustomSpacing:(compact ? 8.0 : 16.0) afterView:self.subtitleLabel];
+    [self.headerStack setCustomSpacing:(compact ? 10.0 : 20.0) afterView:self.pillsWrap];
+}
+
+- (void)animateIn {
+    [self layoutIfNeeded];
+    CGFloat height = CGRectGetHeight(self.sheet.bounds);
+    self.sheet.transform = CGAffineTransformMakeTranslation(0.0, height > 0.0 ? height : 700.0);
+    self.alpha = 0.0;
+    [UIView animateWithDuration:0.52 delay:0.0 usingSpringWithDamping:0.88
+          initialSpringVelocity:0.2 options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+        self.alpha = 1.0;
+        self.sheet.transform = CGAffineTransformIdentity;
+    } completion:nil];
+}
+
+- (void)dismissWithCompletion:(void (^ _Nullable)(void))completion {
+    if (self.dismissing) return;
+    self.dismissing = YES;
+    [UIView animateWithDuration:0.24 delay:0.0 options:UIViewAnimationOptionCurveEaseIn
+                     animations:^{
+        self.sheet.transform = CGAffineTransformMakeTranslation(0.0,
+            MAX(CGRectGetHeight(self.sheet.bounds), 1.0));
+        self.alpha = 0.0;
+    } completion:^(__unused BOOL finished) {
+        [self removeFromSuperview];
+        if (completion != nil) completion();
+    }];
+}
+
+- (void)handlePan:(UIPanGestureRecognizer *)pan {
+    UIGestureRecognizerState state = pan.state;
+    CGPoint translation = [pan translationInView:self];
+    if (state == UIGestureRecognizerStateChanged) {
+        CGFloat offset = MAX(0.0, translation.y);
+        self.sheet.transform = CGAffineTransformMakeTranslation(0.0, offset);
+        self.backgroundColor = [UIColor colorWithWhite:0.0 alpha:MAX(0.0, 0.58 - offset / 1200.0)];
+    } else if (state == UIGestureRecognizerStateEnded ||
+               state == UIGestureRecognizerStateCancelled) {
+        CGPoint velocity = [pan velocityInView:self];
+        if (translation.y > 120.0 || velocity.y > 750.0) {
+            [self dismissWithCompletion:nil];
+        } else {
+            [UIView animateWithDuration:0.3 delay:0.0 usingSpringWithDamping:0.85
+                  initialSpringVelocity:0.0 options:0 animations:^{
+                self.sheet.transform = CGAffineTransformIdentity;
+                self.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
+            } completion:nil];
+        }
+    }
+}
+
+@end
+
+#pragma mark - Presentation
+
+static UIWindow *YTKACEWhatsNewKeyWindow(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState != UISceneActivationStateForegroundActive ||
+            ![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow) return window;
+        }
+    }
+    return nil;
+}
+
+static BOOL YTKACEWhatsNewPresent(YTKACEWNRelease *release) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTKACEWhatsNewPresent(release);
+        });
+        return YES;
+    }
+    UIWindow *window = YTKACEWhatsNewKeyWindow();
+    if (window == nil) return NO;
+    [[window viewWithTag:YTKACEWhatsNewPanelTag] removeFromSuperview];
+    YTKACEWNPanel *panel = [[YTKACEWNPanel alloc] initWithFrame:window.bounds release:release];
+    [window addSubview:panel];
+    [panel animateIn];
+    [NSUserDefaults.standardUserDefaults setObject:YTKACEBuild forKey:YTKACEWhatsNewBuildKey];
+    YTKACEDebugLog(@"whatsnew", @"showed notes for %@ (%lu sections)",
+                   YTKACEBuild, (unsigned long)release.sections.count);
+    return YES;
+}
+
+static void YTKACEWhatsNewRetry(YTKACEWNRelease *release, NSInteger attempt) {
+    if (YTKACEWhatsNewPresent(release)) return;
     if (attempt >= 6) return;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        YTKACEWhatsNewPresent(notes, attempt + 1);
+        YTKACEWhatsNewRetry(release, attempt + 1);
     });
 }
 
@@ -97,28 +1056,27 @@ static void YTKACEFetchWhatsNew(void) {
     [[NSURLSession.sharedSession dataTaskWithRequest:request
                                    completionHandler:^(NSData *data, __unused NSURLResponse *response,
                                                        NSError *error) {
-        NSArray *releases = nil;
+        NSDictionary *matched = nil;
         if (data != nil && error == nil) {
             id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            if ([parsed isKindOfClass:NSArray.class]) releases = parsed;
-        }
-        __block NSString *notes = nil;
-        for (NSDictionary *release in releases) {
-            if (![release isKindOfClass:NSDictionary.class]) continue;
-            NSString *body = release[@"body"];
-            if (![body isKindOfClass:NSString.class]) continue;
-            if ([body containsString:YTKACEBuild]) {
-                notes = YTKACEWhatsNewFormat(body);
-                break;
+            if ([parsed isKindOfClass:NSArray.class]) {
+                for (NSDictionary *release in (NSArray *)parsed) {
+                    if (![release isKindOfClass:NSDictionary.class]) continue;
+                    NSString *body = release[@"body"];
+                    if ([body isKindOfClass:NSString.class] && [body containsString:YTKACEBuild]) {
+                        matched = release;
+                        break;
+                    }
+                }
             }
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             YTKACEWhatsNewRunning = NO;
-            if (notes.length == 0) {
+            if (matched == nil) {
                 YTKACEDebugLog(@"whatsnew", @"no notes for %@, using fallback", YTKACEBuild);
-                notes = YTKACEWhatsNewFallback();
             }
-            YTKACEWhatsNewPresent(notes, 0);
+            YTKACEWNRelease *release = YTKACEWNParseRelease(matched ?: @{});
+            YTKACEWhatsNewRetry(release, 0);
         });
     }] resume];
 }

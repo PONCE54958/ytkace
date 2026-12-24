@@ -1441,3 +1441,13 @@ This requires a YouTube restart to take effect." = "✅ سيتم تثبيت آل
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "اضغط على زر في ⋯ لإعادة تسميته.";
+
+// What's New redesign
+"What's new in YTKACE" = "ما الجديد في YTKACE";
+"New features" = "ميزات جديدة";
+"Fixes" = "إصلاحات";
+"Known issues" = "مشكلات معروفة";
+"Releases" = "الإصدارات";
+"new" = "جديد";
+"fixes" = "إصلاحات";
+"No changes in this section yet." = "لا توجد تغييرات في هذا القسم بعد.";

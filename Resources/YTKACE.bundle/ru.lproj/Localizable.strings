@@ -1441,3 +1441,13 @@ This requires a YouTube restart to take effect." = "✅ Восстановлен
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Нажмите на кнопку в ⋯, чтобы переименовать её.";
+
+// What's New redesign
+"What's new in YTKACE" = "Что нового в YTKACE";
+"New features" = "Новые функции";
+"Fixes" = "Исправления";
+"Known issues" = "Известные проблемы";
+"Releases" = "Релизы";
+"new" = "нового";
+"fixes" = "исправления";
+"No changes in this section yet." = "В этом разделе пока нет изменений.";

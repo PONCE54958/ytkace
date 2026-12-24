@@ -1399,3 +1399,13 @@
 "YTKACE %@  •  YouTube %@\n%@\n%@  •  iOS %@" = "YTKACE %@  •  YouTube %@\n%@\n%@  •  iOS %@";
 "− / +" = "− / +";
 "Tap a button in ⋯ to rename it." = "Торкніться кнопки в ⋯, щоб перейменувати її.";
+
+// What's New redesign
+"What's new in YTKACE" = "Що нового в YTKACE";
+"New features" = "Нові функції";
+"Fixes" = "Виправлення";
+"Known issues" = "Відомі проблеми";
+"Releases" = "Релізи";
+"new" = "нового";
+"fixes" = "виправлення";
+"No changes in this section yet." = "У цьому розділі ще немає змін.";

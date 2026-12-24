@@ -55,6 +55,10 @@ Notas de implementación:
 - El popup propio (`YTKACEShowGlassPanel`) añade un scrim de contraste 0.40
   (`YTKACEContrastScrimTag`) bajo el texto blanco en Frost, Clear y Custom;
   Dark ya lleva su tono negro.
+- La hoja **Novedades** (`WhatsNew.mm`) usa la misma receta de panel con un
+  scrim de contraste 0.82 para que el rediseño oscuro y sus tarjetas se lean
+  igual sobre cualquier fondo; si no hay vidrio disponible, usa un fondo oscuro
+  opaco.
 - Nunca se oculta una vista para que aparezca el vidrio: Share y las hojas
   retiran efectos y rellenos del sistema, dejando visibles filas, botones y
   etiquetas.

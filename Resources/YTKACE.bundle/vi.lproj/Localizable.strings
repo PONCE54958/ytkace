@@ -1441,3 +1441,13 @@ Cần khởi động lại YouTube để có hiệu lực.";
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Chạm vào một nút trong ⋯ để đổi tên.";
+
+// What's New redesign
+"What's new in YTKACE" = "Có gì mới trong YTKACE";
+"New features" = "Tính năng mới";
+"Fixes" = "Sửa lỗi";
+"Known issues" = "Sự cố đã biết";
+"Releases" = "Bản phát hành";
+"new" = "mới";
+"fixes" = "bản sửa lỗi";
+"No changes in this section yet." = "Chưa có thay đổi nào trong mục này.";

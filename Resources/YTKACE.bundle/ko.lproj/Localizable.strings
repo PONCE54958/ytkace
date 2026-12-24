@@ -1441,3 +1441,13 @@ This requires a YouTube restart to take effect." = "✅ 재생 복구 기능이 
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "⋯ 안의 버튼을 탭하면 이름을 바꿀 수 있습니다.";
+
+// What's New redesign
+"What's new in YTKACE" = "YTKACE의 새로운 기능";
+"New features" = "새 기능";
+"Fixes" = "수정 사항";
+"Known issues" = "알려진 문제";
+"Releases" = "릴리스";
+"new" = "새 항목";
+"fixes" = "수정 사항";
+"No changes in this section yet." = "이 섹션에는 아직 변경 사항이 없습니다.";

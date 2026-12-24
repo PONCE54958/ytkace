@@ -1441,3 +1441,13 @@ Geçerli olması için YouTube'un yeniden başlatılması gerekir.";
 "Improvements and fixes. Thanks for updating." = "Improvements and fixes. Thanks for updating.";
 "Shows the release notes once after each YTKACE update." = "Shows the release notes once after each YTKACE update.";
 "Tap a button in ⋯ to rename it." = "Yeniden adlandırmak için ⋯ içindeki bir düğmeye dokun.";
+
+// What's New redesign
+"What's new in YTKACE" = "YTKACE'de yenilikler";
+"New features" = "Yeni özellikler";
+"Fixes" = "Düzeltmeler";
+"Known issues" = "Bilinen sorunlar";
+"Releases" = "Sürümler";
+"new" = "yeni";
+"fixes" = "düzeltme";
+"No changes in this section yet." = "Bu bölümde henüz değişiklik yok.";
