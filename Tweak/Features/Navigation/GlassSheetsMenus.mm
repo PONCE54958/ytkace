@@ -522,7 +522,7 @@ static NSAttributedString *YTKACETrailingTitle(NSString *title, NSString *value,
     return result;
 }
 
-static const void *YTKACEActionPickAssociation = &YTKACEActionPickAssociation;
+const void *YTKACEActionPickAssociation = &YTKACEActionPickAssociation;
 static const void *YTKACEActionIconAssociation = &YTKACEActionIconAssociation;
 const void *YTKACEActionTextsAssociation = &YTKACEActionTextsAssociation;
 const void *YTKACEActionSwitchAssociation = &YTKACEActionSwitchAssociation;
