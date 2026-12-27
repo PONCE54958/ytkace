@@ -240,6 +240,14 @@ class StaticAuditTests(unittest.TestCase):
         ):
             self.assertIn(helper, header)
             self.assertIn(helper, source)
+        plain = strip_comments(source)
+        material = function_block(plain, "YTKACEGlassMaterialAlphaForStyle")
+        self.assertIn("YTKACEGlassStyleFrost || style == YTKACEGlassStyleCustom", material)
+        self.assertNotIn("YTKACEGlassStyleClear", material)
+        effect = function_block(plain, "YTKACEGlassEffectForStyle")
+        self.assertIn("style == YTKACEGlassStyleClear ? 1 : 0", effect)
+        dense = function_block(plain, "YTKACEDensePanelContrastScrimAlphaForStyle")
+        self.assertIn("YTKACEGlassStyleClear) return 0.22;", dense)
 
     def test_dead_code_symbols_are_gone(self):
         dead = (
@@ -350,10 +358,31 @@ class StaticAuditTests(unittest.TestCase):
         self.assertIn("YTKACEDensePanelContrastScrimAlphaForStyle", source)
         self.assertIn("YTKACEContrastScrimTag", source)
         self.assertNotIn("colorWithWhite:0.045 alpha:0.82", source)
+        self.assertIn("? 0.42", source)
         recipe = read(TWEAK / "UI" / "GlassRecipe.mm")
         self.assertIn("YTKACEDensePanelContrastScrimAlphaForStyle", recipe)
         notice = read(TWEAK / "UI" / "Notice.mm")
         self.assertIn("YTKACEPanelContrastScrimAlphaForStyle", notice)
+
+    def test_settings_offer_fork_github_and_reopen_whats_new(self):
+        root = read(TWEAK / "Settings" / "YTKACERootOptionsController.mm")
+        native = read(TWEAK / "Settings" / "NativeSettingsEntry.mm")
+        whats_new = read(TWEAK / "Features" / "Onboarding" / "WhatsNew.mm")
+        header = read(TWEAK / "YTKACE.h")
+        for source in (root, native):
+            self.assertIn("PONCE54958", source)
+            self.assertIn("https://github.com/PONCE54958/ytkace", source)
+            self.assertIn('@"What\'s New"', source)
+            self.assertIn("YTKACEShowWhatsNew", source)
+        self.assertIn('YTKACELocalized(@"PONCE54958")', root)
+        self.assertIn('YTKACELocalized(@"GitHub")', root)
+        self.assertIn("void YTKACEShowWhatsNew(void);", header)
+        self.assertIn("void YTKACEShowWhatsNew(void) {", whats_new)
+        self.assertIn("YTKACEWhatsNewManualRunning", whats_new)
+        self.assertIn('YTKACEDebugLog(@"whatsnew", @"manual open', whats_new)
+        english = read(ROOT / "Resources" / "YTKACE.bundle" / "en.lproj" / "Localizable.strings")
+        for key in ('"GitHub"', '"PONCE54958"', '"What\'s New"'):
+            self.assertIn(key, english)
 
     def test_release_workflow_has_no_overwrite_path(self):
         self.assertFalse((ROOT / ".github" / "workflows" / "publish-ipa.yml").exists())

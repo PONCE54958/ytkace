@@ -101,13 +101,17 @@ pelear con el sistema.
 | Hojas (`GlassSheetsNative.mm`) | dentro de panel que scrollea | No aplica | Son hojas del sistema: el tweak solo dibuja el vidrio dentro de su bounds, no decide el marco | `Tweak/Features/Navigation/GlassSheetsNative.mm:1105-1173` |
 | Menús del tweak | separación al disparador, voltear | No aplica | Se abren con `UIAlertController`/`UIMenu`: ancla, volteo y desplazamiento los pone el sistema | `Tweak/Settings/*.mm` |
 | Ajustes (`Tweak/Settings/`) | último renglón, diálogo largo | No aplica | Igual: celdas y alertas son del sistema | — |
-| Hoja **Novedades** (`WhatsNew.mm`) | texto largo, rotación, pantallas bajas, iOS 27 | Ocupaba todo el alto y el ancho desde el safe top hasta el borde; en pantallas bajas el contenido quedaba cortado | Tarjeta flotante con 16 pt sobre el safe area de la ventana (`window.safeAreaInsets`), ancho máximo 480 y alto máximo 780; altura según contenido con scroll interno de tarjetas, cabecera y pie fijos, línea de 1 pt y modo compacto; elige la ventana principal más grande; cabecera con `(Fork @PONCE54958)` y cambios agrupados por tema (Interfaz, Reproducción, Descargas, etc.) en tarjetas con varios puntos | `Tweak/Features/Onboarding/WhatsNew.mm` |
+| Hoja **Novedades** (`WhatsNew.mm`) | texto largo, rotación, pantallas bajas, iOS 27, estilo Clear | Ocupaba todo el alto y el ancho desde el safe top hasta el borde; en pantallas bajas el contenido quedaba cortado; con Clear el material oscuro y el scrim 0.56 la hacían ver negra | Tarjeta flotante con 16 pt sobre el safe area de la ventana (`window.safeAreaInsets`), ancho máximo 480 y alto máximo 780; altura según contenido con scroll interno de tarjetas, cabecera y pie fijos, línea de 1 pt y modo compacto; elige la ventana principal más grande; cabecera con `(Fork @PONCE54958)` y cambios agrupados por tema (Interfaz, Reproducción, Descargas, etc.) en tarjetas con varios puntos; Clear usa el vidrio claro fino sin material con scrim 0.22 y degradado de pie 0.42 | `Tweak/Features/Onboarding/WhatsNew.mm` |
 
 En la hoja **Novedades**, el vidrio líquido sigue siempre el estilo
 seleccionado (Frost, Clear, Dark o Custom) cuando está disponible, con un scrim
 de contraste por estilo para que el texto y las tarjetas se lean sobre fondos
 claros u oscuros, y un degradado de pie que deja ver el vidrio sin tapar el
-botón Continuar; sin Liquid Glass mantiene el fondo oscuro opaco.
+botón Continuar; sin Liquid Glass mantiene el fondo oscuro opaco. **Clear** usa
+el vidrio claro fino de Apple (estilo 1) sin material y un scrim ligero de 0.22
+(con degradado de pie 0.42) para que se vea transparente y no negro; **Frost** y
+**Custom** conservan material + vidrio, y **Dark** su tinte negro. La fila
+**Novedades** de Ajustes (YTKACE y ajustes nativos) reabre la hoja bajo demanda.
 
 Además, en el overlay del reproductor (misma familia de fallos):
 

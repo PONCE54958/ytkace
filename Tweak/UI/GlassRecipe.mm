@@ -35,8 +35,9 @@ static UIVisualEffect *YTKACEMakeGlassEffect(NSInteger effectStyle, NSInteger st
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
         ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, effectStyle)
         : [effectClass new];
-    // Player controls ask for style 1 on Clear/Dark/Custom; fall back to the
-    // default glass if that style is unavailable. Panels always pass 0.
+    // Player controls ask for style 1 on Clear/Dark/Custom and Clear panels
+    // also use style 1; fall back to the default glass if that style is
+    // unavailable. The remaining panels pass 0.
     if (effect == nil && effectStyle != 0 && [effectClass respondsToSelector:styleSelector]) {
         effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0);
     }
@@ -74,10 +75,10 @@ extern "C" CGFloat YTKACEGlassTintAlphaForStyle(NSInteger style) {
 }
 
 extern "C" CGFloat YTKACEGlassMaterialAlphaForStyle(NSInteger style) {
-    // Frost, Clear and Custom share the frosted material from before the
-    // slider. Dark is the tinted glass without material.
-    if (style == YTKACEGlassStyleFrost || style == YTKACEGlassStyleClear ||
-        style == YTKACEGlassStyleCustom) {
+    // Frost and Custom use the frosted material under the glass. Clear is
+    // Apple's thin clear glass and Dark is tinted glass, so neither paints a
+    // material; a dark material under Clear turned it into a black card.
+    if (style == YTKACEGlassStyleFrost || style == YTKACEGlassStyleCustom) {
         return 1.0;
     }
     return 0.0;
@@ -93,10 +94,12 @@ extern "C" CGFloat YTKACEGlassMaterialAlpha(void) {
 extern "C" UIVisualEffect *YTKACEGlassEffectForStyle(NSInteger style) {
     // Every style builds its own effect. Reusing the effect captured from a
     // system sheet let one style leak into another, so the styles stay
-    // independent. Clear keeps the regular UIGlassEffect with the frosted
-    // material; Frost, Dark and Custom start from the same integrated glass
-    // and only vary the tint (Dark) or material alpha (Dark).
-    return YTKACEMakeGlassEffect(0, style);
+    // independent. Clear uses Apple's thin clear glass (style 1) so panels
+    // stay see-through instead of turning into the regular dark glass; Frost,
+    // Dark and Custom use the regular glass (style 0) and vary only by
+    // material (Frost/Custom) and tint (Dark/Custom).
+    const NSInteger effectStyle = style == YTKACEGlassStyleClear ? 1 : 0;
+    return YTKACEMakeGlassEffect(effectStyle, style);
 }
 
 extern "C" UIVisualEffect *YTKACEGlassEffect(void) {
@@ -137,12 +140,15 @@ extern "C" CGFloat YTKACEPanelContrastScrimAlphaForStyle(NSInteger style) {
 }
 
 // Reading surfaces (What's New) show dense body copy over the glass and need a
-// darker contrast layer than a short popup. Frost, Clear and Custom darken the
-// glass under the text; Custom needs progressively less as its tint grows. Dark
-// already carries the black panel tone and the 0.45 glass tint, so its scrim is
-// lighter to keep the liquid glass visible without flattening it into a card.
+// darker contrast layer than a short popup. Frost and Custom darken the glass
+// under the text; Custom needs progressively less as its tint grows. Clear is
+// the thin clear glass with no material, so a heavy scrim would turn it black;
+// it keeps a light 0.22 scrim over the dimmed backdrop instead. Dark already
+// carries the black panel tone and the 0.45 glass tint, so its scrim is lighter
+// to keep the liquid glass visible without flattening it into a card.
 extern "C" CGFloat YTKACEDensePanelContrastScrimAlphaForStyle(NSInteger style) {
     if (style == YTKACEGlassStyleDark) return 0.28;
+    if (style == YTKACEGlassStyleClear) return 0.22;
     if (style == YTKACEGlassStyleCustom) {
         return 0.56 - 0.20 * YTKACECustomGlassLook();
     }

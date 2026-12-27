@@ -100,6 +100,7 @@ void YTKACEInstallHLSPlaybackHooks(void);
 void YTKACEInstallTVPlaybackHooks(void);
 void YTKACEInstallUpdateCheck(void);
 void YTKACEInstallWhatsNew(void);
+void YTKACEShowWhatsNew(void);
 BOOL YTKACETVPlaybackEnabled(void);
 void YTKACETVPrefetch(NSString * _Nullable videoID);
 NSURLRequest * _Nullable YTKACETVRewriteStreamRequest(NSURLRequest * _Nullable request, NSData * _Nullable rawBody);

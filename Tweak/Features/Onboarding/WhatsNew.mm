@@ -20,6 +20,7 @@ static NSString * const YTKACEWhatsNewReleasesPage =
 static const NSInteger YTKACEWhatsNewPanelTag = 0x594B574E;
 
 static BOOL YTKACEWhatsNewRunning;
+static BOOL YTKACEWhatsNewManualRunning;
 
 #pragma mark - Model
 
@@ -924,11 +925,14 @@ static void YTKACEWNPinEdges(UIView *child, UIView *parent) {
     CAGradientLayer *fadeLayer = (CAGradientLayer *)fade.layer;
     if (hasGlass) {
         // Keep the glass visible behind the footer while still fading the
-        // scrolling cards out under the Continue button. Dark already has its
-        // own tinted glass, so its fade can be lighter than Frost/Clear/Custom.
+        // scrolling cards out under the Continue button. Clear uses the thin
+        // clear glass without material, so it keeps a much lighter fade so the
+        // footer does not turn black; Dark already has its own tinted glass.
         const CGFloat footerScrim = YTKACEDensePanelContrastScrimAlphaForStyle(
             YTKACEPlayerGlassStyle());
-        const CGFloat fadeMax = MIN(0.90, 0.60 + footerScrim * 0.50);
+        const CGFloat fadeMax = YTKACEPlayerGlassStyle() == YTKACEGlassStyleClear
+            ? 0.42
+            : MIN(0.90, 0.60 + footerScrim * 0.50);
         fadeLayer.colors = @[
             (id)[UIColor colorWithWhite:0.0 alpha:0.0].CGColor,
             (id)[UIColor colorWithWhite:0.0 alpha:fadeMax * 0.82].CGColor,
@@ -1385,6 +1389,51 @@ static void YTKACEFetchWhatsNew(void) {
                 YTKACEDebugLog(@"whatsnew", @"no notes for %@, using fallback", YTKACEBuild);
             }
             YTKACEWNRelease *release = matched != nil ? YTKACEWNParseRelease(matched) : YTKACEWNFallbackRelease();
+            YTKACEWhatsNewRetry(release, 0);
+        });
+    }] resume];
+}
+
+// Reopens the What's New sheet on demand (the About row in Settings). It
+// ignores the once-per-build gate and the automatic-notice toggle, fetches the
+// release notes for this exact build again, and falls back to the built-in
+// summary if GitHub is unreachable.
+void YTKACEShowWhatsNew(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ YTKACEShowWhatsNew(); });
+        return;
+    }
+    if (YTKACEWhatsNewManualRunning) return;
+    YTKACEWhatsNewManualRunning = YES;
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:
+        [NSURL URLWithString:YTKACEWhatsNewReleasesURL]];
+    request.timeoutInterval = 15.0;
+    [request setValue:@"YTKACE-WhatsNew" forHTTPHeaderField:@"User-Agent"];
+    [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [[NSURLSession.sharedSession dataTaskWithRequest:request
+                                   completionHandler:^(NSData *data, __unused NSURLResponse *response,
+                                                       NSError *error) {
+        NSDictionary *matched = nil;
+        if (data != nil && error == nil) {
+            id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([parsed isKindOfClass:NSArray.class]) {
+                for (NSDictionary *release in (NSArray *)parsed) {
+                    if (![release isKindOfClass:NSDictionary.class]) continue;
+                    NSString *body = release[@"body"];
+                    if ([body isKindOfClass:NSString.class] && [body containsString:YTKACEBuild]) {
+                        matched = release;
+                        break;
+                    }
+                }
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTKACEWhatsNewManualRunning = NO;
+            YTKACEWNRelease *release = matched != nil
+                ? YTKACEWNParseRelease(matched) : YTKACEWNFallbackRelease();
+            YTKACEDebugLog(@"whatsnew", @"manual open for %@ (%@)",
+                           YTKACEBuild, matched != nil ? @"release" : @"fallback");
             YTKACEWhatsNewRetry(release, 0);
         });
     }] resume];

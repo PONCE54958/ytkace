@@ -42,6 +42,8 @@ static NSArray<NSDictionary *> *YTKACENativeLayout(void) {
         @{@"kind": @"header", @"title": @"ABOUT"},
         @{@"kind": @"row", @"title": @"Diagnostic Log"},
         @{@"kind": @"row", @"title": @"itzzace", @"developer": @YES},
+        @{@"kind": @"row", @"title": @"PONCE54958"},
+        @{@"kind": @"row", @"title": @"What's New"},
         @{@"kind": @"footer"}
     ]];
     return layout;
@@ -94,9 +96,13 @@ static NSArray *YTKACEOrderedGroupCategories(id receiver, SEL selector, NSUInteg
 }
 
 static NSString *YTKACENativeSettingsSubtitle(NSString *title) {
+    if ([title isEqualToString:@"What's New"]) {
+        return [NSString stringWithFormat:@"v%@", YTKACEVersion];
+    }
     NSString *value = YTKACENativeMenuRow(title)[@"detail"];
     if ([title isEqualToString:@"Downloads & Library"]) value = @"Saved video, audio, Shorts, imports and backups";
     if ([title isEqualToString:@"itzzace"]) value = @"Developer";
+    if ([title isEqualToString:@"PONCE54958"]) value = @"GitHub";
     return value != nil ? YTKACELocalized(value) : nil;
 }
 
@@ -179,6 +185,13 @@ static UIImage *YTKACENativeSettingsIconImage(NSString *title) {
     if ([title isEqualToString:@"Shorts"]) return YTKACEShortsImage(NO);
     if ([title isEqualToString:@"Downloads & Library"]) {
         return YTKACEDownloadTabImage(NO);
+    }
+    if ([title isEqualToString:@"PONCE54958"]) {
+        return YTKACEAssetImage(@"welcome_github",
+                                @"chevron.left.forwardslash.chevron.right");
+    }
+    if ([title isEqualToString:@"What's New"]) {
+        return [UIImage systemImageNamed:@"sparkles"];
     }
     NSString *symbol = [title isEqualToString:@"itzzace"] ? @"person.crop.circle" : YTKACENativeMenuRow(title)[@"symbol"];
     return symbol.length != 0 ? [UIImage systemImageNamed:symbol] : nil;
@@ -399,6 +412,16 @@ static void YTKACEUpdateNativeSettingsSection(id receiver, SEL selector,
             NSURL *URL = [NSURL URLWithString:@"https://github.com/itzzace/ytkace"];
             [UIApplication.sharedApplication openURL:URL options:@{}
                                    completionHandler:nil];
+            return nil;
+        } copy],
+        @"PONCE54958": [^UIViewController *{
+            NSURL *URL = [NSURL URLWithString:@"https://github.com/PONCE54958/ytkace"];
+            [UIApplication.sharedApplication openURL:URL options:@{}
+                                   completionHandler:nil];
+            return nil;
+        } copy],
+        @"What's New": [^UIViewController *{
+            YTKACEShowWhatsNew();
             return nil;
         } copy]
     } mutableCopy];

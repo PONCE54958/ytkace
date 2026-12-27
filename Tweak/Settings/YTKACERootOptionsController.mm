@@ -516,7 +516,7 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
     }
     NSArray *menu = YTKACESettingsMenu();
     if (section < (NSInteger)menu.count) return (NSInteger)[menu[(NSUInteger)section][@"rows"] count];
-    return 3;
+    return 5;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -550,7 +550,7 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     (void)tableView;
     if (self.searchResults != nil) return 62.0;
-    if (indexPath.section == (NSInteger)YTKACESettingsMenu().count && indexPath.row == 1) {
+    if (indexPath.section == (NSInteger)YTKACESettingsMenu().count && indexPath.row == 3) {
         return 92.0;
     }
     return 62.0;
@@ -641,7 +641,7 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
         return cell;
     }
 
-    if (indexPath.row == 2) {
+    if (indexPath.row == 4) {
         UITableViewCell *cell = [self baseCellForTableView:tableView style:UITableViewCellStyleSubtitle];
         cell.textLabel.text = YTKACELocalized(@"Diagnostic Log");
         cell.detailTextLabel.text = YTKACELocalized(@"Copy the log to report a problem");
@@ -650,13 +650,32 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
         return cell;
     }
 
-    if (indexPath.row == 1) {
+    if (indexPath.row == 3) {
         UITableViewCell *cell = [self baseCellForTableView:tableView style:UITableViewCellStyleDefault];
         cell.textLabel.text = [self deviceInformationText];
         cell.textLabel.textColor = UIColor.secondaryLabelColor;
         cell.textLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
         cell.textLabel.numberOfLines = 3;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
+
+    if (indexPath.row == 2) {
+        UITableViewCell *cell = [self baseCellForTableView:tableView style:UITableViewCellStyleValue1];
+        cell.textLabel.text = YTKACELocalized(@"What's New");
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"v%@", YTKACEVersion];
+        [self configureImageForCell:cell asset:@"" symbol:@"sparkles"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+
+    if (indexPath.row == 1) {
+        UITableViewCell *cell = [self baseCellForTableView:tableView style:UITableViewCellStyleValue1];
+        cell.textLabel.text = YTKACELocalized(@"PONCE54958");
+        cell.detailTextLabel.text = YTKACELocalized(@"GitHub");
+        [self configureImageForCell:cell asset:@"welcome_github"
+                             symbol:@"chevron.left.forwardslash.chevron.right"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
 
@@ -678,13 +697,19 @@ UIViewController *YTKACEMakeDownloadLogController(void) {
     }
     NSArray *menu = YTKACESettingsMenu();
     if (indexPath.section >= (NSInteger)menu.count) {
-        if (indexPath.row == 2) {
+        if (indexPath.row == 4) {
             YTKACESetDebugLogsEnabled(YES);
             [self showDownloadLog];
             return;
         }
-        if (indexPath.row != 0) return;
-        NSURL *URL = [NSURL URLWithString:@"https://github.com/itzzace/ytkace"];
+        if (indexPath.row == 3) return;
+        if (indexPath.row == 2) {
+            YTKACEShowWhatsNew();
+            return;
+        }
+        NSURL *URL = indexPath.row == 1
+            ? [NSURL URLWithString:@"https://github.com/PONCE54958/ytkace"]
+            : [NSURL URLWithString:@"https://github.com/itzzace/ytkace"];
         [UIApplication.sharedApplication openURL:URL options:@{}
                                completionHandler:nil];
         return;
